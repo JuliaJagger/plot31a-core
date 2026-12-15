@@ -316,3 +316,189 @@ function plot31a_save_crop_details( $post_id ) {
         );
     }
 }
+/**
+ * Add custom Crop Catalogue columns.
+ */
+add_filter(
+    'manage_plot31a_crop_posts_columns',
+    'plot31a_crop_columns'
+);
+
+function plot31a_crop_columns( $columns ) {
+
+    return array(
+        'cb'        => $columns['cb'],
+        'title'     => 'Crop',
+        'family'    => 'Botanical family',
+        'group'     => 'Crop group',
+        'lifecycle' => 'Lifecycle',
+        'date'      => 'Date',
+    );
+}
+
+/**
+ * Populate the custom columns.
+ */
+add_action(
+    'manage_plot31a_crop_posts_custom_column',
+    'plot31a_crop_column_content',
+    10,
+    2
+);
+
+function plot31a_crop_column_content( $column, $post_id ) {
+
+    $fields = plot31a_crop_fields();
+
+    if ( ! isset( $fields[ $column ]['options'] ) ) {
+        return;
+    }
+
+    $value = get_post_meta(
+        $post_id,
+        '_plot31a_crop_' . $column,
+        true
+    );
+
+    echo esc_html(
+        $fields[ $column ]['options'][ $value ]
+        ?? 'Not specified'
+    );
+}
+
+/**
+ * Retrieve a validated catalogue filter.
+ */
+function plot31a_crop_filter_value( $key ) {
+
+    $name = 'plot31a_filter_' . $key;
+    $fields = plot31a_crop_fields();
+
+    if (
+        ! isset( $_GET[ $name ] ) ||
+        ! is_string( $_GET[ $name ] )
+    ) {
+        return '';
+    }
+
+    $value = sanitize_key(
+        wp_unslash( $_GET[ $name ] )
+    );
+
+    if (
+        ! isset( $fields[ $key ]['options'][ $value ] )
+    ) {
+        return '';
+    }
+
+    return $value;
+}
+
+/**
+ * Display catalogue filter dropdowns.
+ */
+add_action(
+    'restrict_manage_posts',
+    'plot31a_crop_filters',
+    10,
+    2
+);
+
+function plot31a_crop_filters( $post_type, $which ) {
+
+    if (
+        'plot31a_crop' !== $post_type ||
+        'top' !== $which
+    ) {
+        return;
+    }
+
+    $fields = plot31a_crop_fields();
+
+    $filters = array(
+        'family' => 'All botanical families',
+        'group'  => 'All crop groups',
+    );
+
+    foreach ( $filters as $key => $label ) {
+
+        $selected = plot31a_crop_filter_value( $key );
+
+        printf(
+            '<select name="%s" aria-label="%s">',
+            esc_attr( 'plot31a_filter_' . $key ),
+            esc_attr( $label )
+        );
+
+        printf(
+            '<option value="">%s</option>',
+            esc_html( $label )
+        );
+
+        foreach ( $fields[ $key ]['options'] as $value => $text ) {
+
+            if ( '' === $value ) {
+                continue;
+            }
+
+            printf(
+                '<option value="%s" %s>%s</option>',
+                esc_attr( $value ),
+                selected( $selected, $value, false ),
+                esc_html( $text )
+            );
+        }
+
+        echo '</select>';
+    }
+}
+
+/**
+ * Apply the selected catalogue filters.
+ */
+add_action(
+    'pre_get_posts',
+    'plot31a_apply_crop_filters'
+);
+
+function plot31a_apply_crop_filters( $query ) {
+
+    if (
+        ! is_admin() ||
+        ! $query->is_main_query() ||
+        'plot31a_crop' !== $query->get( 'post_type' )
+    ) {
+        return;
+    }
+
+    $filters = array( 'family', 'group' );
+    $meta_query = array( 'relation' => 'AND' );
+    $has_filters = false;
+
+    foreach ( $filters as $key ) {
+
+        $value = plot31a_crop_filter_value( $key );
+
+        if ( '' !== $value ) {
+
+            $meta_query[] = array(
+                'key'     => '_plot31a_crop_' . $key,
+                'value'   => $value,
+                'compare' => '=',
+            );
+
+            $has_filters = true;
+        }
+    }
+
+    if ( $has_filters ) {
+
+        $existing = $query->get( 'meta_query' );
+
+        if ( is_array( $existing ) && ! empty( $existing ) ) {
+            $meta_query[] = $existing;
+        }
+
+        $query->set( 'meta_query', $meta_query );
+    }
+}
