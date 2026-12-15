@@ -112,3 +112,236 @@ function plot31a_starter_crops() {
 
     );
 }
+/**
+ * Display the starter catalogue setup tool.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_crop_setup_notice'
+);
+
+function plot31a_crop_setup_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'edit' !== $screen->base ||
+        'plot31a_crop' !== $screen->post_type ||
+        ! current_user_can( 'manage_options' )
+    ) {
+        return;
+    }
+
+    if ( isset( $_GET['plot31a_crops_added'] ) ) {
+
+        $added = absint(
+            $_GET['plot31a_crops_added'] ?? 0
+        );
+
+        $skipped = absint(
+            $_GET['plot31a_crops_skipped'] ?? 0
+        );
+
+        $failed = absint(
+            $_GET['plot31a_crops_failed'] ?? 0
+        );
+
+        $notice_class = $failed > 0
+            ? 'notice-warning'
+            : 'notice-success';
+
+        printf(
+            '<div class="notice %s is-dismissible">
+                <p><strong>Crop catalogue setup complete.</strong>
+                Added: %d | Existing: %d | Failed: %d</p>
+            </div>',
+            esc_attr( $notice_class ),
+            $added,
+            $skipped,
+            $failed
+        );
+    }
+
+    ?>
+
+    <div class="notice notice-info">
+
+        <p><strong>Starter Crop Catalogue</strong></p>
+
+        <p>
+            Add the initial crop reference records.
+            Existing matching crops will be preserved.
+        </p>
+
+        <form method="post"
+              action="<?php echo esc_url(
+                  admin_url( 'admin-post.php' )
+              ); ?>">
+
+            <input type="hidden"
+                   name="action"
+                   value="plot31a_setup_crops">
+
+            <?php wp_nonce_field(
+                'plot31a_setup_crops'
+            ); ?>
+
+            <?php submit_button(
+                'Add starter crops',
+                'secondary',
+                'submit',
+                false
+            ); ?>
+
+        </form>
+
+        <p></p>
+
+    </div>
+
+    <?php
+}
+
+/**
+ * Populate missing starter crop records.
+ */
+add_action(
+    'admin_post_plot31a_setup_crops',
+    'plot31a_setup_crops'
+);
+
+function plot31a_setup_crops() {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'POST' !== $_SERVER['REQUEST_METHOD']
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    check_admin_referer( 'plot31a_setup_crops' );
+
+    $added   = 0;
+    $skipped = 0;
+    $failed  = 0;
+
+    $fields = plot31a_crop_fields();
+
+    $existing_crops = get_posts( array(
+        'post_type' => 'plot31a_crop',
+        'post_status' => array(
+            'publish',
+            'draft',
+            'pending',
+            'private',
+            'future',
+            'trash',
+        ),
+        'posts_per_page' => -1,
+    ) );
+
+    $existing_names = array();
+
+    foreach ( $existing_crops as $crop ) {
+
+        $name_key = sanitize_title(
+            $crop->post_title
+        );
+
+        $existing_names[ $name_key ] = true;
+
+        $starter_key = get_post_meta(
+            $crop->ID,
+            '_plot31a_starter_crop_key',
+            true
+        );
+
+        if ( $starter_key ) {
+            $existing_names[ $starter_key ] = true;
+        }
+    }
+
+    foreach ( plot31a_starter_crops() as $crop ) {
+
+        list(
+            $name,
+            $family,
+            $scientific_name,
+            $group,
+            $lifecycle
+        ) = $crop;
+
+        $key = sanitize_title( $name );
+
+        // Preserve existing crops.
+        if ( isset( $existing_names[ $key ] ) ) {
+            $skipped++;
+            continue;
+        }
+
+        // Validate the reference data.
+        if (
+            ! isset(
+                $fields['family']['options'][ $family ]
+            ) ||
+            ! isset(
+                $fields['group']['options'][ $group ]
+            ) ||
+            ! isset(
+                $fields['lifecycle']['options'][ $lifecycle ]
+            )
+        ) {
+            $failed++;
+            continue;
+        }
+
+        // Create the new crop.
+        $post_id = wp_insert_post(
+            wp_slash( array(
+                'post_type'   => 'plot31a_crop',
+                'post_title'  => $name,
+                'post_status' => 'publish',
+                'meta_input'  => array(
+                    '_plot31a_crop_family' =>
+                        $family,
+
+                    '_plot31a_crop_scientific_name' =>
+                        $scientific_name,
+
+                    '_plot31a_crop_group' =>
+                        $group,
+
+                    '_plot31a_crop_lifecycle' =>
+                        $lifecycle,
+
+                    '_plot31a_starter_crop_key' =>
+                        $key,
+                ),
+            ) ),
+            true
+        );
+
+        if ( is_wp_error( $post_id ) || ! $post_id ) {
+            $failed++;
+            continue;
+        }
+
+        $existing_names[ $key ] = true;
+        $added++;
+    }
+
+    wp_safe_redirect(
+        add_query_arg(
+            array(
+                'post_type' => 'plot31a_crop',
+                'plot31a_crops_added' => $added,
+                'plot31a_crops_skipped' => $skipped,
+                'plot31a_crops_failed' => $failed,
+            ),
+            admin_url( 'edit.php' )
+        )
+    );
+
+    exit;
+}
