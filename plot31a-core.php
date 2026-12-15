@@ -1,0 +1,51 @@
+
+<?php
+/**
+ * Plugin Name: Plot31a Core
+ * Description: Custom allotment management functionality for Plot31a.
+ * Version: 0.1.0-dev
+ * Author: Plot31a
+ * Requires at least: 6.6
+ * Requires PHP: 8.1
+ * Text Domain: plot31a-core
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+add_action( 'admin_menu', 'plot31a_register_admin_menu' );
+
+function plot31a_register_admin_menu() {
+    add_menu_page(
+        'Plot31a Dashboard',
+        'Plot31a',
+        'manage_options',
+        'plot31a-dashboard',
+        'plot31a_render_dashboard',
+        'dashicons-carrot',
+        25
+    );
+}
+
+function plot31a_render_dashboard() {
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+    ?>
+    <div class="wrap">
+        <h1>Welcome to Plot31a</h1>
+        <p>Digging, growing, building, and making it up as I go!</p>
+
+        <h2>Allotment Management</h2>
+        <ul>
+            <li>The Plot</li>
+            <li>Growing</li>
+            <li>Harvests</li>
+            <li>Expenses</li>
+            <li>Recipes</li>
+            <li>Building Projects</li>
+        </ul>
+
+        <p>Plot31a Core — Version 0.1.0-dev</p>
+    </div>
+    <?php
+}
