@@ -401,3 +401,221 @@ function plot31a_save_equipment( $post_id ) {
         $bed_id
     );
 }
+
+/**
+ * Retrieve currently assigned, published bed covers.
+ *
+ * Results are indexed by the assigned bed's record ID.
+ */
+function plot31a_equipment_current_covers() {
+
+    $covers = array();
+
+    $equipment = get_posts( array(
+        'post_type' => 'plot31a_equipment',
+        'post_status' => 'publish',
+        'posts_per_page' => -1,
+    ) );
+
+    foreach ( $equipment as $item ) {
+
+        $bed_id = absint( get_post_meta(
+            $item->ID,
+            '_plot31a_equipment_bed',
+            true
+        ) );
+
+        if ( $bed_id &&
+             'plot31a_feature' === get_post_type( $bed_id ) ) {
+            $covers[ $bed_id ] = $item;
+        }
+    }
+
+    return $covers;
+}
+
+/**
+ * Equipment administration list columns.
+ */
+add_filter(
+    'manage_plot31a_equipment_posts_columns',
+    'plot31a_equipment_columns'
+);
+
+function plot31a_equipment_columns( $columns ) {
+
+    return array(
+        'cb' => $columns['cb'],
+        'title' => 'Equipment',
+        'size' => 'Size',
+        'material' => 'Material',
+        'condition' => 'Condition',
+        'assigned_bed' => 'Assigned bed',
+        'date' => 'Date',
+    );
+}
+
+add_action(
+    'manage_plot31a_equipment_posts_custom_column',
+    'plot31a_equipment_column_content',
+    10,
+    2
+);
+
+function plot31a_equipment_column_content( $column, $post_id ) {
+
+    $fields = plot31a_equipment_fields();
+
+    if ( isset( $fields[ $column ]['options'] ) ) {
+
+        $value = get_post_meta(
+            $post_id,
+            '_plot31a_equipment_' . $column,
+            true
+        );
+
+        echo esc_html(
+            $fields[ $column ]['options'][ $value ]
+            ?? 'Unknown'
+        );
+
+    } elseif ( 'assigned_bed' === $column ) {
+
+        $bed_id = absint( get_post_meta(
+            $post_id,
+            '_plot31a_equipment_bed',
+            true
+        ) );
+
+        if ( $bed_id &&
+             'plot31a_feature' === get_post_type( $bed_id ) ) {
+
+            printf(
+                '<a href="%s">%s</a>',
+                esc_url( get_edit_post_link( $bed_id ) ),
+                esc_html( get_the_title( $bed_id ) )
+            );
+
+        } else {
+            echo 'Unassigned / In storage';
+        }
+    }
+}
+
+/**
+ * Display assigned equipment on individual bed records.
+ */
+add_action(
+    'add_meta_boxes_plot31a_feature',
+    'plot31a_add_assigned_equipment_box'
+);
+
+function plot31a_add_assigned_equipment_box() {
+
+    add_meta_box(
+        'plot31a_assigned_equipment',
+        'Assigned Equipment',
+        'plot31a_render_assigned_equipment',
+        'plot31a_feature',
+        'side',
+        'default'
+    );
+}
+
+function plot31a_render_assigned_equipment( $post ) {
+
+    $type = get_post_meta(
+        $post->ID, '_plot31a_feature_type', true
+    );
+
+    if ( ! in_array(
+        $type, array( 'raised_bed', 'ground_bed' ), true
+    ) ) {
+        echo '<p>Bed covers are not applicable to this feature.</p>';
+        return;
+    }
+
+    $covers = plot31a_equipment_current_covers();
+
+    if ( ! isset( $covers[ $post->ID ] ) ) {
+        echo '<p>No cover currently assigned.</p>';
+        return;
+    }
+
+    $cover = $covers[ $post->ID ];
+
+    $material = get_post_meta(
+        $cover->ID,
+        '_plot31a_equipment_material',
+        true
+    );
+
+    $fields = plot31a_equipment_fields();
+
+    printf(
+        '<p><strong><a href="%s">%s</a></strong></p><p>%s</p>',
+        esc_url( get_edit_post_link( $cover->ID ) ),
+        esc_html( $cover->post_title ),
+        esc_html(
+            $fields['material']['options'][ $material ] ?? 'Unknown'
+        )
+    );
+}
+
+/**
+ * Draw a cover overlay on an SVG map.
+ */
+function plot31a_render_cover_overlay(
+    $cover, $x, $y, $width, $height
+) {
+
+    $material = get_post_meta(
+        $cover->ID,
+        '_plot31a_equipment_material',
+        true
+    );
+
+    $pattern_id = wp_unique_id( 'plot31a-cover-' );
+
+    if ( 'fleece' === $material ) {
+
+        $fill = '#ffffff';
+        $opacity = '0.7';
+
+    } else {
+
+        $spacing = 'bird_netting' === $material ? 12 : 6;
+
+        printf(
+            '<defs>
+                <pattern id="%s" width="%d" height="%d"
+                    patternUnits="userSpaceOnUse">
+                    <path d="M0 0 L%d %d M%d 0 L0 %d"
+                    stroke="#34594c" stroke-width="0.7"
+                    fill="none"/>
+                </pattern>
+            </defs>',
+            esc_attr( $pattern_id ),
+            $spacing,
+            $spacing,
+            $spacing,
+            $spacing,
+            $spacing,
+            $spacing
+        );
+
+        $fill = 'url(#' . $pattern_id . ')';
+        $opacity = '0.65';
+    }
+
+    printf(
+        '<rect x="%d" y="%d" width="%d" height="%d"
+               fill="%s" opacity="%s" pointer-events="none"/>',
+        $x + 2,
+        $y + 2,
+        max( 0, $width - 4 ),
+        max( 0, $height - 4 ),
+        esc_attr( $fill ),
+        esc_attr( $opacity )
+    );
+}
