@@ -269,3 +269,71 @@ function plot31a_save_feature( $post_id ) {
         update_post_meta( $post_id, '_' . $name, $value );
     }
 }
+
+/**
+ * Custom columns for the Plot Features list.
+ */
+add_filter(
+    'manage_plot31a_feature_posts_columns',
+    'plot31a_feature_columns'
+);
+
+function plot31a_feature_columns( $columns ) {
+    return array(
+        'cb' => $columns['cb'],
+        'title' => 'Feature',
+        'feature_type' => 'Type',
+        'construction_status' => 'Construction',
+        'physical_condition' => 'Condition',
+        'dimensions' => 'Dimensions',
+        'date' => 'Date',
+    );
+}
+
+add_action(
+    'manage_plot31a_feature_posts_custom_column',
+    'plot31a_feature_column_content',
+    10,
+    2
+);
+
+function plot31a_feature_column_content( $column, $post_id ) {
+
+    $fields = plot31a_feature_fields();
+
+    if (
+        isset( $fields[ $column ]['options'] )
+    ) {
+
+        $value = get_post_meta(
+            $post_id,
+            '_plot31a_' . $column,
+            true
+        );
+
+        echo esc_html(
+            $fields[ $column ]['options'][ $value ]
+            ?? 'Unknown'
+        );
+
+    } elseif ( 'dimensions' === $column ) {
+
+        $length = get_post_meta(
+            $post_id,
+            '_plot31a_length_inches',
+            true
+        );
+
+        $width = get_post_meta(
+            $post_id,
+            '_plot31a_width_inches',
+            true
+        );
+
+        if ( '' !== $length && '' !== $width ) {
+            echo esc_html( $length . ' × ' . $width . ' in' );
+        } else {
+            echo '—';
+        }
+    }
+}
