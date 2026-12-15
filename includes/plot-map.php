@@ -161,6 +161,7 @@ function plot31a_render_map_page() {
     $colours = plot31a_map_colours();
     $fields = plot31a_feature_fields();
     $unpositioned = array();
+    $covers = plot31a_equipment_current_covers();
 
     ?>
     <div class="wrap">
@@ -262,7 +263,20 @@ function plot31a_render_map_page() {
                     $accessible_label =
                         $feature->post_title . ': ' .
                         $status_label . ', ' . $condition_label;
+if ( isset( $covers[ $feature->ID ] ) ) {
 
+    $cover_material = get_post_meta(
+        $covers[ $feature->ID ]->ID,
+        '_plot31a_equipment_material',
+        true
+    );
+
+    $equipment_fields = plot31a_equipment_fields();
+
+    $accessible_label .= ', Cover: ' .
+        ( $equipment_fields['material']['options'][ $cover_material ]
+            ?? 'Unknown' );
+}
                     ?>
 
                     <a href="<?php echo esc_url(
@@ -285,7 +299,18 @@ function plot31a_render_map_page() {
                             stroke="<?php echo esc_attr( $stroke ); ?>"
                             stroke-width="<?php echo $repair ? '3' : '1'; ?>"
                             rx="3"/>
+<?php
+if ( isset( $covers[ $feature->ID ] ) ) {
 
+    plot31a_render_cover_overlay(
+        $covers[ $feature->ID ],
+        $x,
+        $y,
+        $width,
+        $height
+    );
+}
+?>
                         <text
                             x="<?php echo esc_attr( $x + $width / 2 ); ?>"
                             y="<?php echo esc_attr( $y + $height / 2 + 3 ); ?>"
