@@ -13,6 +13,7 @@
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/includes/setup.php';
 require_once __DIR__ . '/includes/plot-features.php';
+require_once __DIR__ . '/includes/plot-map.php';
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
