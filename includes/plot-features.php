@@ -1,0 +1,271 @@
+<?php
+/**
+ * Plot31a - Plot Features.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Feature types and editable fields.
+ */
+function plot31a_feature_fields() {
+    return array(
+        'feature_type' => array(
+            'label' => 'Feature type',
+            'options' => array(
+                'raised_bed' => 'Raised bed',
+                'ground_bed' => 'Ground bed',
+                'polytunnel' => 'Polytunnel',
+                'greenhouse' => 'Greenhouse',
+                'compost_bin' => 'Compost bin',
+                'container' => 'Container',
+                'shed' => 'Shed',
+                'water_storage' => 'Water storage',
+                'home' => 'Home growing location',
+                'other' => 'Other',
+            ),
+            'default' => 'other',
+        ),
+        'construction_status' => array(
+            'label' => 'Construction status',
+            'options' => array(
+                'unknown' => 'Unknown',
+                'planned' => 'Planned',
+                'under_construction' => 'Under construction',
+                'built' => 'Built',
+                'filled' => 'Filled',
+                'ready' => 'Ready',
+                'cancelled' => 'Cancelled',
+                'removed' => 'Removed',
+                'not_applicable' => 'Not applicable',
+            ),
+            'default' => 'unknown',
+        ),
+        'physical_condition' => array(
+            'label' => 'Physical condition',
+            'options' => array(
+                'unknown' => 'Unknown',
+                'good' => 'Good',
+                'needs_repair' => 'Needs repair',
+                'under_repair' => 'Under repair',
+                'unusable' => 'Unusable',
+                'not_applicable' => 'Not applicable',
+            ),
+            'default' => 'unknown',
+        ),
+        'length_inches' => array(
+            'label' => 'Length (inches)',
+            'type' => 'number',
+            'default' => '',
+        ),
+        'width_inches' => array(
+            'label' => 'Width (inches)',
+            'type' => 'number',
+            'default' => '',
+        ),
+        'completion_date' => array(
+            'label' => 'Construction completion date',
+            'type' => 'date',
+            'default' => '',
+        ),
+    );
+}
+
+/**
+ * Register the private Plot Features content type.
+ */
+add_action( 'init', 'plot31a_register_features' );
+
+function plot31a_register_features() {
+
+    $capabilities = array();
+
+    foreach ( array(
+        'edit_post', 'read_post', 'delete_post',
+        'edit_posts', 'edit_others_posts',
+        'publish_posts', 'read_private_posts',
+        'delete_posts', 'delete_private_posts',
+        'delete_published_posts', 'delete_others_posts',
+        'edit_private_posts', 'edit_published_posts',
+        'create_posts'
+    ) as $capability ) {
+        $capabilities[ $capability ] = 'manage_options';
+    }
+
+    register_post_type( 'plot31a_feature', array(
+        'labels' => array(
+            'name' => 'Plot Features',
+            'singular_name' => 'Plot Feature',
+            'add_new_item' => 'Add Plot Feature',
+            'edit_item' => 'Edit Plot Feature',
+            'all_items' => 'Plot Features',
+            'not_found' => 'No plot features found.',
+        ),
+        'public' => false,
+        'publicly_queryable' => false,
+        'show_ui' => true,
+        'show_in_menu' => 'plot31a-dashboard',
+        'show_in_rest' => false,
+        'show_in_nav_menus' => false,
+        'exclude_from_search' => true,
+        'rewrite' => false,
+        'query_var' => false,
+        'supports' => array( 'title', 'editor' ),
+        'capabilities' => $capabilities,
+        'map_meta_cap' => false,
+    ) );
+
+    foreach ( plot31a_feature_fields() as $key => $field ) {
+        register_post_meta(
+            'plot31a_feature',
+            '_plot31a_' . $key,
+            array(
+                'type' => 'string',
+                'single' => true,
+                'default' => $field['default'],
+                'show_in_rest' => false,
+                'auth_callback' => function () {
+                    return current_user_can( 'manage_options' );
+                },
+            )
+        );
+    }
+}
+
+/**
+ * Add the details form.
+ */
+add_action(
+    'add_meta_boxes_plot31a_feature',
+    'plot31a_add_feature_metabox'
+);
+
+function plot31a_add_feature_metabox() {
+    add_meta_box(
+        'plot31a_feature_details',
+        'Plot Feature Details',
+        'plot31a_render_feature_metabox',
+        'plot31a_feature',
+        'normal',
+        'high'
+    );
+}
+
+function plot31a_render_feature_metabox( $post ) {
+
+    wp_nonce_field(
+        'plot31a_save_feature',
+        'plot31a_feature_nonce'
+    );
+
+    echo '<table class="form-table">';
+
+    foreach ( plot31a_feature_fields() as $key => $field ) {
+
+        $name = 'plot31a_' . $key;
+        $value = get_post_meta( $post->ID, '_' . $name, true );
+
+        echo '<tr><th scope="row">';
+        echo '<label for="' . esc_attr( $name ) . '">';
+        echo esc_html( $field['label'] );
+        echo '</label></th><td>';
+
+        if ( isset( $field['options'] ) ) {
+
+            echo '<select name="' . esc_attr( $name ) . '"';
+            echo ' id="' . esc_attr( $name ) . '">';
+
+            foreach ( $field['options'] as $key_value => $label ) {
+                echo '<option value="' . esc_attr( $key_value ) . '"';
+                echo selected( $value, $key_value, false ) . '>';
+                echo esc_html( $label ) . '</option>';
+            }
+
+            echo '</select>';
+
+        } else {
+
+            echo '<input type="' . esc_attr( $field['type'] ) . '"';
+            echo ' name="' . esc_attr( $name ) . '"';
+            echo ' id="' . esc_attr( $name ) . '"';
+            echo ' value="' . esc_attr( $value ) . '"';
+
+            if ( 'number' === $field['type'] ) {
+                echo ' min="0.01" step="0.01"';
+            }
+
+            echo '>';
+
+            echo '<p class="description">Optional. Leave blank if unknown.</p>';
+        }
+
+        echo '</td></tr>';
+    }
+
+    echo '</table>';
+}
+
+/**
+ * Validate and save feature details.
+ */
+add_action(
+    'save_post_plot31a_feature',
+    'plot31a_save_feature'
+);
+
+function plot31a_save_feature( $post_id ) {
+
+    if ( ! current_user_can( 'manage_options' ) ||
+         ! current_user_can( 'edit_post', $post_id ) ||
+         wp_is_post_revision( $post_id ) ||
+         wp_is_post_autosave( $post_id ) ||
+         ! isset( $_POST['plot31a_feature_nonce'] ) ||
+         ! is_string( $_POST['plot31a_feature_nonce'] ) ||
+         ! wp_verify_nonce(
+             sanitize_text_field(
+                 wp_unslash( $_POST['plot31a_feature_nonce'] )
+             ),
+             'plot31a_save_feature'
+         ) ) {
+        return;
+    }
+
+    foreach ( plot31a_feature_fields() as $key => $field ) {
+
+        $name = 'plot31a_' . $key;
+
+        if ( ! isset( $_POST[ $name ] ) ||
+             ! is_string( $_POST[ $name ] ) ) {
+            continue;
+        }
+
+        $value = sanitize_text_field(
+            wp_unslash( $_POST[ $name ] )
+        );
+
+        if ( isset( $field['options'] ) ) {
+
+            if ( ! array_key_exists( $value, $field['options'] ) ) {
+                continue;
+            }
+
+        } elseif ( 'number' === $field['type'] ) {
+
+            if ( '' !== $value &&
+                 ( ! preg_match( '/^\d+(\.\d{1,2})?$/', $value ) ||
+                   (float) $value <= 0 ) ) {
+                continue;
+            }
+
+        } elseif ( 'date' === $field['type'] && '' !== $value ) {
+
+            $date = DateTimeImmutable::createFromFormat( '!Y-m-d', $value );
+
+            if ( ! $date || $date->format( 'Y-m-d' ) !== $value ) {
+                continue;
+            }
+        }
+
+        update_post_meta( $post_id, '_' . $name, $value );
+    }
+}
