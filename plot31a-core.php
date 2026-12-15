@@ -16,6 +16,7 @@ require_once __DIR__ . '/includes/plot-features.php';
 require_once __DIR__ . '/includes/plot-map.php';
 require_once __DIR__ . '/includes/equipment.php';
 require_once __DIR__ . '/includes/layout-editor.php';
+require_once __DIR__ . '/includes/crops.php';
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
