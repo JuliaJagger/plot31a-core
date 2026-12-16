@@ -481,7 +481,7 @@ function plot31a_timeline_draw_chart(
     $today = current_time( 'Y-m-d' );
 
     $rows = array();
-    $unplotted = 0;
+    $unplotted = array();
     $months = array();
 
     for ( $month = 1; $month <= 12; $month++ ) {
@@ -510,7 +510,7 @@ function plot31a_timeline_draw_chart(
         );
 
         if ( empty( $segments ) ) {
-            $unplotted++;
+            $unplotted[] = $item;
             continue;
         }
 
@@ -642,7 +642,7 @@ function plot31a_timeline_draw_chart(
 
                     <tr>
                         <td colspan="2">
-                            No exact-date growing activity
+                            No dated growing activity
                             recorded for this year.
                         </td>
                     </tr>
@@ -841,18 +841,185 @@ function plot31a_timeline_draw_chart(
 
     </div>
 
-    <?php if ( $unplotted > 0 ) : ?>
 
-        <p class="description">
+<?php if ( ! empty( $unplotted ) ) : ?>
 
-            <?php echo esc_html( $unplotted ); ?>
-            assignments have not been plotted because their
-            dates are approximate, missing or inconsistent.
-            These are counted across all years.
+    <h3>Assignments not plotted</h3>
 
-        </p>
+    <p class="description">
+        These assignments cannot currently be positioned
+        on the calendar. Their records have been preserved.
+        This list includes all years.
+    </p>
 
-    <?php endif; ?>
+    <table class="widefat striped">
+
+        <thead>
+
+            <tr>
+                <th scope="col">Crop / variety</th>
+                <th scope="col">Status</th>
+                <th scope="col">Recorded dates</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Records</th>
+            </tr>
+
+        </thead>
+
+        <tbody>
+
+            <?php foreach ( $unplotted as $item ) :
+
+                $crop_id = absint(
+                    get_post_meta(
+                        $item['batch_id'],
+                        '_plot31a_batch_crop_id',
+                        true
+                    )
+                );
+
+                $variety_id = absint(
+                    get_post_meta(
+                        $item['batch_id'],
+                        '_plot31a_batch_variety_id',
+                        true
+                    )
+                );
+
+                $crop = $crop_id
+                    ? get_the_title( $crop_id )
+                    : '';
+
+                $crop = $crop ?: 'Unknown crop';
+
+                $variety = $variety_id
+                    ? get_the_title( $variety_id )
+                    : '';
+
+                $reason = 'Dates cannot be plotted';
+
+                if ( ! $item['start_bounds'] ) {
+
+                    $reason = 'Starting date unknown or invalid';
+
+                } elseif (
+                    $item['end_bounds'] &&
+                    $item['end_bounds'][1] <
+                    $item['start_bounds'][0]
+                ) {
+
+                    $reason =
+                        'End date precedes starting date';
+
+                } elseif (
+                    'active' === $item['status'] &&
+                    $item['start_bounds'][0] > $today
+                ) {
+
+                    $reason =
+                        'Active assignment has a future starting date';
+                }
+
+                ?>
+
+                <tr>
+
+                    <td>
+
+                        <strong>
+                            <?php echo esc_html( $crop ); ?>
+                        </strong>
+
+                        <?php if ( $variety ) : ?>
+
+                            <div>
+                                <?php echo esc_html(
+                                    $variety
+                                ); ?>
+                            </div>
+
+                        <?php endif; ?>
+
+                    </td>
+
+                    <td>
+
+                        <?php echo esc_html(
+                            ucfirst( $item['status'] )
+                        ); ?>
+
+                    </td>
+
+                    <td>
+
+                        <div>
+                            Start:
+                            <?php echo esc_html(
+                                plot31a_event_display_date(
+                                    $item['start_date']
+                                ) ?: 'Unknown'
+                            ); ?>
+                        </div>
+
+                        <div>
+                            End:
+                            <?php echo esc_html(
+                                plot31a_event_display_date(
+                                    $item['end_date']
+                                ) ?: 'Not recorded'
+                            ); ?>
+                        </div>
+
+                    </td>
+
+                    <td>
+
+                        <?php echo esc_html( $reason ); ?>
+
+                    </td>
+
+                    <td>
+
+                        <div>
+
+                            <a href="<?php echo esc_url(
+                                get_edit_post_link(
+                                    $item['batch_id']
+                                )
+                            ); ?>">
+
+                                Batch
+
+                            </a>
+
+                        </div>
+
+                        <div>
+
+                            <a href="<?php echo esc_url(
+                                get_edit_post_link(
+                                    $item['assignment_id']
+                                )
+                            ); ?>">
+
+                                Assignment
+
+                            </a>
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+            <?php endforeach; ?>
+
+        </tbody>
+
+    </table>
+
+<?php endif; ?>
+
 
     <?php
 }
