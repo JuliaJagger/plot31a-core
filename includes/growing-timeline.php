@@ -260,48 +260,99 @@ function plot31a_render_growing_timeline( $feature_id ) {
     <?php
 }
 
+
 /**
- * Build graphical segments for exact-date assignments.
+ * Build graphical segments for exact and approximate dates.
  */
-function plot31a_timeline_exact_segments( $item, $today ) {
+function plot31a_timeline_assignment_segments(
+    $item,
+    $today
+) {
 
     $start = $item['start_bounds'];
     $end = $item['end_bounds'];
     $status = $item['status'];
 
-    if ( ! $start || $start[0] !== $start[1] ) {
-        return array();
-    }
-
-    if ( $end && $end[0] !== $end[1] ) {
-        return array();
-    }
-
-    $start_date = $start[0];
-
-    $end_date = $end ? $end[0] : '';
-
-    if (
-        $end_date &&
-        $end_date < $start_date
-    ) {
-        return array();
-    }
-
     $segments = array();
 
-    if ( 'active' === $status ) {
+    if ( ! $start ) {
+        return $segments;
+    }
 
-        if ( $start_date > $today ) {
-            return array();
+    if ( $end && $end[1] < $start[0] ) {
+        return $segments;
+    }
+
+    /*
+     * Add a segment without creating invalid date ranges.
+     */
+    $add = function (
+        $from,
+        $to,
+        $kind,
+        $approximate = false
+    ) use ( &$segments ) {
+
+        if ( $from > $to ) {
+            return;
         }
 
         $segments[] = array(
-            'from' => $start_date,
-            'to'   => $today,
-            'kind' => 'actual',
+            'from'        => $from,
+            'to'          => $to,
+            'kind'        => $kind,
+            'approximate' => $approximate,
+        );
+    };
+
+    $next_day = function ( $date ) {
+
+        return gmdate(
+            'Y-m-d',
+            strtotime( $date . ' UTC' ) +
+            DAY_IN_SECONDS
+        );
+    };
+
+    $previous_day = function ( $date ) {
+
+        return gmdate(
+            'Y-m-d',
+            strtotime( $date . ' UTC' ) -
+            DAY_IN_SECONDS
+        );
+    };
+
+    /*
+     * Active assignments.
+     */
+    if ( 'active' === $status ) {
+
+        if ( $start[0] > $today ) {
+            return $segments;
+        }
+
+        $latest_start = min(
+            $start[1],
+            $today
         );
 
+        $add(
+            $start[0],
+            $previous_day( $latest_start ),
+            'actual',
+            true
+        );
+
+        $add(
+            $latest_start,
+            $today,
+            'actual'
+        );
+
+        /*
+         * Display a recorded future end plan.
+         */
         $end_planned =
             ! empty( $item['end_event_id'] ) &&
             'planned' === get_post_meta(
@@ -310,36 +361,104 @@ function plot31a_timeline_exact_segments( $item, $today ) {
                 true
             );
 
-        if ( $end_planned && $end_date ) {
+        if ( $end && $end_planned ) {
 
-            $tomorrow = gmdate(
-                'Y-m-d',
-                strtotime( $today . ' UTC' ) +
-                DAY_IN_SECONDS
+            $tomorrow = $next_day( $today );
+
+            $add(
+                $tomorrow,
+                $end[0],
+                'planned'
             );
 
-            $segments[] = array(
-                'from' => $end_date >= $tomorrow
-                    ? $tomorrow
-                    : $end_date,
-                'to'   => $end_date,
-                'kind' => 'planned',
-            );
+            if ( $end[0] !== $end[1] ) {
+
+                $add(
+                    max(
+                        $tomorrow,
+                        $next_day( $end[0] )
+                    ),
+                    $end[1],
+                    'planned',
+                    true
+                );
+            }
         }
 
-    } else {
-
-        $segments[] = array(
-            'from' => $start_date,
-            'to'   => $end_date ?: $start_date,
-            'kind' => 'planned' === $status
-                ? 'planned'
-                : 'actual',
-        );
+        return $segments;
     }
+
+    /*
+     * Planned or completed assignments.
+     */
+    $kind = 'planned' === $status
+        ? 'planned'
+        : 'actual';
+
+    /*
+     * Without an end date, show only the recorded
+     * starting date or approximate starting range.
+     */
+    if ( ! $end ) {
+
+        $add(
+            $start[0],
+            $start[1],
+            $kind,
+            $start[0] !== $start[1]
+        );
+
+        return $segments;
+    }
+
+    /*
+     * Uncertain start and end boundaries overlap.
+     * No definite growing interval can be determined.
+     */
+    if ( $start[1] > $end[0] ) {
+
+        $add(
+            $start[0],
+            $end[1],
+            $kind,
+            true
+        );
+
+        return $segments;
+    }
+
+    /*
+     * Approximate starting period.
+     */
+    $add(
+        $start[0],
+        $previous_day( $start[1] ),
+        $kind,
+        true
+    );
+
+    /*
+     * Definite growing period.
+     */
+    $add(
+        $start[1],
+        $end[0],
+        $kind
+    );
+
+    /*
+     * Approximate ending period.
+     */
+    $add(
+        $next_day( $end[0] ),
+        $end[1],
+        $kind,
+        true
+    );
 
     return $segments;
 }
+
 
 /**
  * Draw the growing calendar for a selected year.
@@ -385,7 +504,7 @@ function plot31a_timeline_draw_chart(
 
     foreach ( $assignments as $item ) {
 
-        $segments = plot31a_timeline_exact_segments(
+        $segments = plot31a_timeline_assignment_segments(
             $item,
             $today
         );
@@ -456,7 +575,20 @@ function plot31a_timeline_draw_chart(
                          border:1px dashed #b69555;"></span>
             Planned growing
         </span>
-
+        
+        <span>
+            <span style="display:inline-block;
+                         width:14px;height:14px;
+                         background:repeating-linear-gradient(
+                             135deg,
+                             #aaa,
+                             #aaa 3px,
+                             #eee 3px,
+                             #eee 6px
+                         );
+                         border:1px dashed #999;"></span>
+            Striped = approximate dates
+        </span>
     </div>
 
     <div style="overflow-x:auto;">
@@ -611,8 +743,45 @@ function plot31a_timeline_draw_chart(
                                     $row['segments'] as $segment
                                 ) :
 
-                                    $planned =
-                                        'planned' === $segment['kind'];
+                                        $planned =
+                                            'planned' === $segment['kind'];
+                                        
+                                        $approximate =
+                                            ! empty( $segment['approximate'] );
+                                        
+                                        $background = $planned
+                                            ? '#e5d4ae'
+                                            : '#88ad72';
+                                        
+                                        $border_colour = $planned
+                                            ? '#b69555'
+                                            : '#657e58';
+                                        
+                                        $border_style =
+                                            $planned || $approximate
+                                                ? 'dashed'
+                                                : 'solid';
+                                        
+                                        if ( $approximate ) {
+                                        
+                                            $background = $planned
+                                        
+                                                ? 'repeating-linear-gradient(
+                                                    135deg,
+                                                    #e5d4ae,
+                                                    #e5d4ae 4px,
+                                                    #f5eddb 4px,
+                                                    #f5eddb 8px
+                                                )'
+                                        
+                                                : 'repeating-linear-gradient(
+                                                    135deg,
+                                                    #88ad72,
+                                                    #88ad72 4px,
+                                                    #dce9d5 4px,
+                                                    #dce9d5 8px
+                                                )';
+                                        }
 
                                     ?>
 
@@ -627,6 +796,11 @@ function plot31a_timeline_draw_chart(
                                             ) .
                                             ' (' .
                                             $segment['kind'] .
+                                            (
+                                                $approximate
+                                                    ? ', approximate range'
+                                                    : ''
+                                            ) .
                                             ')'
                                         ); ?>"
                                         style="position:absolute;
@@ -641,16 +815,13 @@ function plot31a_timeline_draw_chart(
                                             width:<?php echo esc_attr(
                                                 $segment['width']
                                             ); ?>%;
-                                            background:<?php
-                                                echo $planned
-                                                    ? '#e5d4ae'
-                                                    : '#88ad72';
-                                            ?>;
-                                            border:1px <?php
-                                                echo $planned
-                                                    ? 'dashed #b69555'
-                                                    : 'solid #657e58';
-                                            ?>;">
+                                        
+                                            background:<?php echo esc_attr(
+                                                $background
+                                            ); ?>;
+                                            border:1px <?php echo esc_attr(
+                                                $border_style . ' ' . $border_colour
+                                            ); ?>;
 
                                     </span>
 
