@@ -994,3 +994,278 @@ function plot31a_render_assignment_ending_box( $post ) {
 
     endif;
 }
+/**
+ * Automatically create a location assignment after
+ * a valid location-establishing event is saved.
+ *
+ * Priority 30 ensures the event metadata has already
+ * been saved by the growing events module.
+ */
+add_action(
+    'save_post_plot31a_event',
+    'plot31a_auto_create_assignment',
+    30
+);
+
+function plot31a_auto_create_assignment( $event_id ) {
+
+    if (
+        ! plot31a_event_valid_submission() ||
+        wp_is_post_autosave( $event_id ) ||
+        wp_is_post_revision( $event_id ) ||
+        ! current_user_can( 'edit_post', $event_id ) ||
+        'publish' !== get_post_status( $event_id )
+    ) {
+        return;
+    }
+
+    // Do not act on a rejected form submission.
+    $submitted = plot31a_event_data(
+        $event_id,
+        true
+    );
+
+    if ( is_wp_error( $submitted ) ) {
+        return;
+    }
+
+    // Retrieve the successfully stored event.
+    $event = plot31a_event_data( $event_id );
+
+    if ( is_wp_error( $event ) ) {
+        return;
+    }
+
+    if (
+        ! in_array(
+            $event['type'],
+            plot31a_assignment_start_types(),
+            true
+        ) ||
+        ! $event['to_id'] ||
+        'cancelled' === $event['state']
+    ) {
+        return;
+    }
+
+    // No new location assignment for a transplant
+    // recorded within the same growing location.
+    if (
+        $event['from_id'] &&
+        $event['from_id'] === $event['to_id']
+    ) {
+        return;
+    }
+
+    $notice_key = 'plot31a_auto_assignment_' .
+        get_current_user_id() . '_' . $event_id;
+
+    // Prevent duplicate assignments.
+    $existing = plot31a_assignment_find_for_event(
+        $event_id
+    );
+
+    if ( $existing ) {
+
+        set_transient(
+            $notice_key,
+            array(
+                'result'        => 'existing',
+                'assignment_id' => $existing,
+            ),
+            5 * MINUTE_IN_SECONDS
+        );
+
+        return;
+    }
+
+    // Respect previously trashed assignments.
+    $trashed = get_posts( array(
+        'post_type'      => 'plot31a_assignment',
+        'post_status'    => 'trash',
+        'posts_per_page' => 1,
+        'fields'         => 'ids',
+        'meta_key'       => '_plot31a_assignment_start_event_id',
+        'meta_value'     => $event_id,
+    ) );
+
+    if ( ! empty( $trashed ) ) {
+
+        set_transient(
+            $notice_key,
+            array(
+                'result' => 'trashed',
+            ),
+            5 * MINUTE_IN_SECONDS
+        );
+
+        return;
+    }
+
+    // Validate the starting event.
+    $validation = plot31a_assignment_validate_start(
+        $event_id
+    );
+
+    if ( is_wp_error( $validation ) ) {
+        return;
+    }
+
+    // Generate an informative assignment title.
+    $title = get_the_title( $event['batch_id'] ) .
+        ' — ' .
+        plot31a_event_location_name(
+            $event['to_id']
+        );
+
+    // Create a draft first so the relationship exists
+    // before the publication validation runs.
+    $assignment_id = wp_insert_post(
+        wp_slash( array(
+            'post_type'   => 'plot31a_assignment',
+            'post_title'  => $title,
+            'post_status' => 'draft',
+            'meta_input'  => array(
+
+                '_plot31a_assignment_start_event_id' =>
+                    $event_id,
+
+                '_plot31a_assignment_created_automatically' =>
+                    1,
+            ),
+        ) ),
+        true
+    );
+
+    if (
+        is_wp_error( $assignment_id ) ||
+        ! $assignment_id
+    ) {
+
+        set_transient(
+            $notice_key,
+            array(
+                'result' => 'failed',
+            ),
+            5 * MINUTE_IN_SECONDS
+        );
+
+        return;
+    }
+
+    // Publish using the stored, validated relationship.
+    $published = wp_update_post(
+        array(
+            'ID'          => $assignment_id,
+            'post_status' => 'publish',
+        ),
+        true
+    );
+
+    if (
+        is_wp_error( $published ) ||
+        'publish' !== get_post_status( $assignment_id )
+    ) {
+
+        set_transient(
+            $notice_key,
+            array(
+                'result'        => 'draft',
+                'assignment_id' => $assignment_id,
+            ),
+            5 * MINUTE_IN_SECONDS
+        );
+
+        return;
+    }
+
+    set_transient(
+        $notice_key,
+        array(
+            'result'        => 'created',
+            'assignment_id' => $assignment_id,
+        ),
+        5 * MINUTE_IN_SECONDS
+    );
+}
+
+/**
+ * Display feedback on the growing event screen.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_auto_assignment_notice'
+);
+
+function plot31a_auto_assignment_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_event' !== $screen->post_type ||
+        'post' !== $screen->base ||
+        ! current_user_can( 'manage_options' )
+    ) {
+        return;
+    }
+
+    $event_id = absint( $_GET['post'] ?? 0 );
+
+    $notice_key = 'plot31a_auto_assignment_' .
+        get_current_user_id() . '_' . $event_id;
+
+    $notice = get_transient( $notice_key );
+
+    if ( ! is_array( $notice ) ) {
+        return;
+    }
+
+    delete_transient( $notice_key );
+
+    $messages = array(
+        'created' => 'Location assignment created automatically.',
+        'existing' => 'A location assignment already exists for this event.',
+        'trashed' => 'A previously trashed assignment was not recreated.',
+        'failed' => 'The event was saved, but assignment creation failed.',
+        'draft' => 'The assignment was created as a draft and requires review.',
+    );
+
+    $result = $notice['result'] ?? '';
+
+    if ( ! isset( $messages[ $result ] ) ) {
+        return;
+    }
+
+    $class = 'created' === $result
+        ? 'notice-success'
+        : (
+            in_array(
+                $result,
+                array( 'failed', 'draft' ),
+                true
+            )
+                ? 'notice-warning'
+                : 'notice-info'
+        );
+
+    printf(
+        '<div class="notice %s is-dismissible"><p>%s',
+        esc_attr( $class ),
+        esc_html( $messages[ $result ] )
+    );
+
+    if ( ! empty( $notice['assignment_id'] ) ) {
+
+        printf(
+            ' <a href="%s">View location assignment</a>',
+            esc_url(
+                get_edit_post_link(
+                    $notice['assignment_id']
+                )
+            )
+        );
+    }
+
+    echo '</p></div>';
+}
