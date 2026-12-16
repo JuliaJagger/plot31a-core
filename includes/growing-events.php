@@ -712,18 +712,37 @@ if ( 'harvested' === $data['type'] ) {
         }
     }
 
-    if (
-        'moved' === $data['type'] &&
-        $data['from_id'] &&
-        $data['from_id'] === $data['to_id']
-    ) {
-        return new WP_Error(
-            'same_location',
-            'Choose different source and destination locations.'
-        );
-    }
+if (
+    'moved' === $data['type'] &&
+    $data['from_id'] &&
+    $data['from_id'] === $data['to_id']
+) {
+    return new WP_Error(
+        'same_location',
+        'Choose different source and destination locations.'
+    );
+}
 
-    return $data;
+/*
+ * Validate the source of a submitted harvest.
+ */
+if (
+    $submitted &&
+    'harvested' === $data['type']
+) {
+
+    $validation =
+        plot31a_harvest_validate_submitted_source(
+            $post_id,
+            $data
+        );
+
+    if ( is_wp_error( $validation ) ) {
+        return $validation;
+    }
+}
+
+return $data;
 }
 
 /**
