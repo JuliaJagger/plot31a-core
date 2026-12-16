@@ -435,3 +435,316 @@ function plot31a_save_variety_details( $post_id ) {
         );
     }
 }
+/**
+ * Define the growing calendar activities.
+ */
+function plot31a_variety_calendar_fields() {
+
+    return array(
+        'sow_under_cover' => 'Sow under cover',
+        'direct_sow'      => 'Direct sow',
+        'transplant'      => 'Transplant / plant out',
+        'plant_stock'     => 'Plant sets / tubers / crowns',
+        'chit'            => 'Chit potatoes',
+        'harvest'         => 'Harvest',
+    );
+}
+
+/**
+ * Define the calendar months.
+ */
+function plot31a_calendar_months() {
+
+    return array(
+        1  => 'Jan',
+        2  => 'Feb',
+        3  => 'Mar',
+        4  => 'Apr',
+        5  => 'May',
+        6  => 'Jun',
+        7  => 'Jul',
+        8  => 'Aug',
+        9  => 'Sep',
+        10 => 'Oct',
+        11 => 'Nov',
+        12 => 'Dec',
+    );
+}
+
+/**
+ * Validate and standardise month selections.
+ */
+function plot31a_clean_calendar_months( $values ) {
+
+    $months = array();
+
+    if ( ! is_array( $values ) ) {
+        return $months;
+    }
+
+    foreach ( $values as $value ) {
+
+        if (
+            ! is_int( $value ) &&
+            ! is_string( $value )
+        ) {
+            continue;
+        }
+
+        if ( ! ctype_digit( (string) $value ) ) {
+            continue;
+        }
+
+        $month = (int) $value;
+
+        if ( $month >= 1 && $month <= 12 ) {
+            $months[] = $month;
+        }
+    }
+
+    $months = array_values(
+        array_unique( $months )
+    );
+
+    sort( $months, SORT_NUMERIC );
+
+    return $months;
+}
+
+/**
+ * Register the Growing Calendar meta box.
+ */
+add_action(
+    'add_meta_boxes_plot31a_variety',
+    'plot31a_add_variety_calendar'
+);
+
+function plot31a_add_variety_calendar() {
+
+    add_meta_box(
+        'plot31a_variety_calendar',
+        'Growing Calendar',
+        'plot31a_render_variety_calendar',
+        'plot31a_variety',
+        'normal',
+        'default'
+    );
+}
+
+/**
+ * Display the variety growing calendar.
+ */
+function plot31a_render_variety_calendar( $post ) {
+
+    wp_nonce_field(
+        'plot31a_save_variety_calendar',
+        'plot31a_calendar_nonce'
+    );
+
+    $months = plot31a_calendar_months();
+
+    $activities = plot31a_variety_calendar_fields();
+
+    $notes = get_post_meta(
+        $post->ID,
+        '_plot31a_variety_calendar_notes',
+        true
+    );
+
+    ?>
+
+    <p>
+        Select the recommended months for each
+        activity. Leave a row blank if not applicable
+        or not yet known.
+    </p>
+
+    <div style="overflow-x:auto;">
+
+        <table class="widefat striped"
+               style="min-width:750px;">
+
+            <thead>
+                <tr>
+                    <th scope="col">Activity</th>
+
+                    <?php foreach ( $months as $month ) : ?>
+
+                        <th scope="col"
+                            style="text-align:center;">
+
+                            <?php echo esc_html( $month ); ?>
+
+                        </th>
+
+                    <?php endforeach; ?>
+
+                </tr>
+            </thead>
+
+            <tbody>
+
+                <?php foreach (
+                    $activities as $key => $label
+                ) :
+
+                    $saved = plot31a_clean_calendar_months(
+                        get_post_meta(
+                            $post->ID,
+                            '_plot31a_variety_calendar_' . $key,
+                            true
+                        )
+                    );
+
+                    ?>
+
+                    <tr>
+
+                        <th scope="row">
+
+                            <?php echo esc_html( $label ); ?>
+
+                        </th>
+
+                        <?php foreach (
+                            $months as $number => $month
+                        ) : ?>
+
+                            <td style="text-align:center;">
+
+                                <input
+                                    type="checkbox"
+                                    name="plot31a_calendar[<?php
+                                        echo esc_attr( $key );
+                                    ?>][]"
+                                    value="<?php
+                                        echo esc_attr( $number );
+                                    ?>"
+                                    aria-label="<?php
+                                        echo esc_attr(
+                                            $label . ' - ' . $month
+                                        );
+                                    ?>"
+                                    <?php checked(
+                                        in_array(
+                                            $number,
+                                            $saved,
+                                            true
+                                        )
+                                    ); ?>
+                                >
+
+                            </td>
+
+                        <?php endforeach; ?>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <p>
+        <label for="plot31a_variety_calendar_notes">
+            <strong>Calendar notes</strong>
+        </label>
+    </p>
+
+    <textarea
+        name="plot31a_variety_calendar_notes"
+        id="plot31a_variety_calendar_notes"
+        rows="4"
+        class="widefat"><?php
+            echo esc_textarea( $notes );
+        ?></textarea>
+
+    <p class="description">
+        Local conditions, frost considerations,
+        protected growing and other timing advice.
+    </p>
+
+    <?php
+}
+
+/**
+ * Save the recommended growing calendar.
+ */
+add_action(
+    'save_post_plot31a_variety',
+    'plot31a_save_variety_calendar'
+);
+
+function plot31a_save_variety_calendar( $post_id ) {
+
+    if (
+        ! isset( $_POST['plot31a_calendar_nonce'] ) ||
+        ! is_string( $_POST['plot31a_calendar_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash( $_POST['plot31a_calendar_nonce'] )
+            ),
+            'plot31a_save_variety_calendar'
+        )
+    ) {
+        return;
+    }
+
+    if (
+        wp_is_post_autosave( $post_id ) ||
+        wp_is_post_revision( $post_id ) ||
+        ! current_user_can( 'edit_post', $post_id )
+    ) {
+        return;
+    }
+
+    $submitted = $_POST['plot31a_calendar'] ?? array();
+
+    if ( ! is_array( $submitted ) ) {
+        return;
+    }
+
+    $submitted = wp_unslash( $submitted );
+
+    foreach (
+        plot31a_variety_calendar_fields() as $key => $label
+    ) {
+
+        $values = $submitted[ $key ] ?? array();
+
+        if ( ! is_array( $values ) ) {
+            continue;
+        }
+
+        $months = plot31a_clean_calendar_months(
+            $values
+        );
+
+        update_post_meta(
+            $post_id,
+            '_plot31a_variety_calendar_' . $key,
+            $months
+        );
+    }
+
+    if (
+        isset( $_POST['plot31a_variety_calendar_notes'] ) &&
+        is_string( $_POST['plot31a_variety_calendar_notes'] )
+    ) {
+
+        update_post_meta(
+            $post_id,
+            '_plot31a_variety_calendar_notes',
+            wp_slash(
+                sanitize_textarea_field(
+                    wp_unslash(
+                        $_POST['plot31a_variety_calendar_notes']
+                    )
+                )
+            )
+        );
+    }
+}
