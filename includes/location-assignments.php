@@ -1269,3 +1269,481 @@ function plot31a_auto_assignment_notice() {
 
     echo '</p></div>';
 }
+/**
+ * Define how much of a source assignment is affected.
+ */
+function plot31a_assignment_scope_options() {
+
+    return array(
+        'unknown' => 'Not specified',
+        'partial' => 'Part of the assignment',
+        'whole'   => 'The entire assignment',
+    );
+}
+
+/**
+ * Add source assignment details to growing events.
+ */
+add_action(
+    'add_meta_boxes_plot31a_event',
+    'plot31a_add_event_source_box'
+);
+
+function plot31a_add_event_source_box() {
+
+    add_meta_box(
+        'plot31a_event_source_assignment',
+        'Source Location Assignment',
+        'plot31a_render_event_source_box',
+        'plot31a_event',
+        'normal',
+        'default'
+    );
+}
+
+/**
+ * Display the source assignment and movement scope.
+ */
+function plot31a_render_event_source_box( $post ) {
+
+    wp_nonce_field(
+        'plot31a_save_event_source',
+        'plot31a_event_source_nonce'
+    );
+
+    $source_id = absint(
+        get_post_meta(
+            $post->ID,
+            '_plot31a_event_source_assignment_id',
+            true
+        )
+    );
+
+    $scope = get_post_meta(
+        $post->ID,
+        '_plot31a_event_source_scope',
+        true
+    ) ?: 'unknown';
+
+    $assignments = get_posts( array(
+        'post_type'      => 'plot31a_assignment',
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+        'orderby'        => 'title',
+        'order'          => 'ASC',
+    ) );
+
+    ?>
+
+    <div id="plot31a_source_fields">
+
+        <p>
+            <label for="plot31a_event_source_id">
+                <strong>Source assignment</strong>
+            </label>
+        </p>
+
+        <select
+            name="plot31a_event_source_id"
+            id="plot31a_event_source_id"
+            class="widefat">
+
+            <option value="0">Not specified</option>
+
+            <?php foreach ( $assignments as $assignment ) :
+
+                $details = plot31a_assignment_get_details(
+                    $assignment->ID
+                );
+
+                if (
+                    is_wp_error( $details ) ||
+                    'cancelled' === $details['status']
+                ) {
+                    continue;
+                }
+
+                $label = $assignment->post_title .
+                    ' | ' .
+                    ucfirst( $details['status'] );
+
+                if ( ! empty( $details['section'] ) ) {
+
+                    $label .= ' | ' . $details['section'];
+                }
+
+                ?>
+
+                <option
+                    value="<?php echo esc_attr(
+                        $assignment->ID
+                    ); ?>"
+                    data-batch="<?php echo esc_attr(
+                        $details['batch_id']
+                    ); ?>"
+                    data-location="<?php echo esc_attr(
+                        $details['location_id']
+                    ); ?>"
+                    <?php selected(
+                        $source_id,
+                        $assignment->ID
+                    ); ?>>
+
+                    <?php echo esc_html( $label ); ?>
+
+                </option>
+
+            <?php endforeach; ?>
+
+        </select>
+
+        <p>
+            <label for="plot31a_event_source_scope">
+                <strong>
+                    How much of the assignment is affected?
+                </strong>
+            </label>
+        </p>
+
+        <select
+            name="plot31a_event_source_scope"
+            id="plot31a_event_source_scope"
+            class="widefat">
+
+            <?php foreach (
+                plot31a_assignment_scope_options()
+                as $value => $label
+            ) : ?>
+
+                <option
+                    value="<?php echo esc_attr( $value ); ?>"
+                    <?php selected( $scope, $value ); ?>>
+
+                    <?php echo esc_html( $label ); ?>
+
+                </option>
+
+            <?php endforeach; ?>
+
+        </select>
+
+        <p class="description">
+            Only choose the entire assignment if no part
+            of that assignment will remain at the source.
+        </p>
+
+    </div>
+
+    <script>
+        (function () {
+
+            const box = document.getElementById(
+                'plot31a_event_source_assignment'
+            );
+
+            const type = document.getElementById(
+                'plot31a_event_type'
+            );
+
+            const batch = document.querySelector(
+                'select[name="plot31a_event[batch_id]"]'
+            );
+
+            const from = document.getElementById(
+                'plot31a_event_from_id'
+            );
+
+            const source = document.getElementById(
+                'plot31a_event_source_id'
+            );
+
+            const scope = document.getElementById(
+                'plot31a_event_source_scope'
+            );
+
+            if (
+                !box || !type || !batch ||
+                !from || !source || !scope
+            ) {
+                return;
+            }
+
+            const options = Array.from(
+                source.options
+            ).map(function (option) {
+                return option.cloneNode(true);
+            });
+
+            const applicable = [
+                'cleared',
+                'moved',
+                'transplanted',
+                'given_away',
+                'loss'
+            ];
+
+            function refreshSourceAssignments() {
+
+                const visible =
+                    applicable.includes(type.value) &&
+                    from.value !== '0' &&
+                    batch.value !== '0';
+
+                box.hidden = !visible;
+
+                source.disabled = !visible;
+                scope.disabled = !visible;
+
+                const previous = source.value;
+
+                source.replaceChildren();
+
+                options.forEach(function (option) {
+
+                    if (
+                        option.value === '0' ||
+                        (
+                            option.dataset.batch === batch.value &&
+                            option.dataset.location === from.value
+                        )
+                    ) {
+
+                        source.appendChild(
+                            option.cloneNode(true)
+                        );
+                    }
+                });
+
+                source.value = previous;
+
+                if (source.selectedIndex < 0) {
+
+                    source.value = '0';
+                    scope.value = 'unknown';
+                }
+            }
+
+            type.addEventListener(
+                'change',
+                refreshSourceAssignments
+            );
+
+            batch.addEventListener(
+                'change',
+                refreshSourceAssignments
+            );
+
+            from.addEventListener(
+                'change',
+                refreshSourceAssignments
+            );
+
+            refreshSourceAssignments();
+
+        }());
+    </script>
+
+    <?php
+}
+
+/**
+ * Save source assignment and movement scope.
+ */
+add_action(
+    'save_post_plot31a_event',
+    'plot31a_save_event_source_details',
+    40
+);
+
+function plot31a_save_event_source_details( $event_id ) {
+
+    if (
+        ! plot31a_event_valid_submission() ||
+        wp_is_post_autosave( $event_id ) ||
+        wp_is_post_revision( $event_id ) ||
+        ! current_user_can( 'edit_post', $event_id ) ||
+        ! isset( $_POST['plot31a_event_source_nonce'] ) ||
+        ! is_string( $_POST['plot31a_event_source_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_event_source_nonce']
+                )
+            ),
+            'plot31a_save_event_source'
+        )
+    ) {
+        return;
+    }
+
+    $submitted_event = plot31a_event_data(
+        $event_id,
+        true
+    );
+
+    $event = plot31a_event_data( $event_id );
+
+    if (
+        is_wp_error( $submitted_event ) ||
+        is_wp_error( $event )
+    ) {
+        return;
+    }
+
+    $error_key = 'plot31a_source_error_' .
+        get_current_user_id() . '_' . $event_id;
+
+    $source_id = 0;
+    $scope = 'unknown';
+
+    if (
+        in_array(
+            $event['type'],
+            plot31a_assignment_end_types(),
+            true
+        ) &&
+        $event['from_id']
+    ) {
+
+        $raw_source = $_POST['plot31a_event_source_id'] ?? '0';
+
+        $raw_scope = $_POST['plot31a_event_source_scope']
+            ?? 'unknown';
+
+        if (
+            ! is_string( $raw_source ) ||
+            ! ctype_digit( $raw_source ) ||
+            ! is_string( $raw_scope )
+        ) {
+            return;
+        }
+
+        $source_id = absint( $raw_source );
+
+        $scope = sanitize_key(
+            wp_unslash( $raw_scope )
+        );
+
+        if ( ! array_key_exists(
+            $scope,
+            plot31a_assignment_scope_options()
+        ) ) {
+            return;
+        }
+
+        if ( 'whole' === $scope && ! $source_id ) {
+
+            set_transient(
+                $error_key,
+                'Select the source assignment before choosing the entire assignment.',
+                5 * MINUTE_IN_SECONDS
+            );
+
+            return;
+        }
+
+        if ( $source_id ) {
+
+            $details = plot31a_assignment_get_details(
+                $source_id
+            );
+
+            if (
+                'plot31a_assignment' !== get_post_type( $source_id ) ||
+                'publish' !== get_post_status( $source_id ) ||
+                is_wp_error( $details ) ||
+                $details['batch_id'] !== $event['batch_id'] ||
+                $details['location_id'] !== $event['from_id']
+            ) {
+
+                set_transient(
+                    $error_key,
+                    'The source assignment does not match this batch and location.',
+                    5 * MINUTE_IN_SECONDS
+                );
+
+                return;
+            }
+
+            $start = plot31a_event_data(
+                $details['start_event_id']
+            );
+
+            if ( is_wp_error( $start ) ) {
+                return;
+            }
+
+            $validation = plot31a_assignment_validate_end(
+                $event_id,
+                $start,
+                $details['start_event_id']
+            );
+
+            if ( is_wp_error( $validation ) ) {
+
+                set_transient(
+                    $error_key,
+                    $validation->get_error_message(),
+                    5 * MINUTE_IN_SECONDS
+                );
+
+                return;
+            }
+        }
+    }
+
+    update_post_meta(
+        $event_id,
+        '_plot31a_event_source_assignment_id',
+        $source_id
+    );
+
+    update_post_meta(
+        $event_id,
+        '_plot31a_event_source_scope',
+        $scope
+    );
+
+    delete_transient( $error_key );
+}
+
+/**
+ * Display source assignment validation errors.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_event_source_notice'
+);
+
+function plot31a_event_source_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_event' !== $screen->post_type ||
+        'post' !== $screen->base
+    ) {
+        return;
+    }
+
+    $post_id = absint( $_GET['post'] ?? 0 );
+
+    $error_key = 'plot31a_source_error_' .
+        get_current_user_id() . '_' . $post_id;
+
+    $error = get_transient( $error_key );
+
+    if ( ! $error ) {
+        return;
+    }
+
+    delete_transient( $error_key );
+
+    printf(
+        '<div class="notice notice-warning is-dismissible">
+            <p>%s Source assignment details have not been updated.</p>
+        </div>',
+        esc_html( $error )
+    );
+}
