@@ -73,3 +73,561 @@ function plot31a_register_assignment_type() {
         )
     );
 }
+/**
+ * Define events that can establish a growing location.
+ */
+function plot31a_assignment_start_types() {
+
+    return array(
+        'sown',
+        'acquired',
+        'existing',
+        'planted',
+        'transplanted',
+        'moved',
+    );
+}
+
+/**
+ * Retrieve possible starting events.
+ */
+function plot31a_assignment_start_events() {
+
+    return get_posts( array(
+        'post_type'      => 'plot31a_event',
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+        'orderby'        => 'title',
+        'order'          => 'ASC',
+        'meta_query'     => array(
+            'relation' => 'AND',
+            array(
+                'key'     => '_plot31a_event_type',
+                'value'   => plot31a_assignment_start_types(),
+                'compare' => 'IN',
+            ),
+            array(
+                'key'     => '_plot31a_event_to_id',
+                'value'   => 0,
+                'compare' => '>',
+                'type'    => 'NUMERIC',
+            ),
+        ),
+    ) );
+}
+
+/**
+ * Find an existing assignment for a starting event.
+ */
+function plot31a_assignment_find_for_event(
+    $event_id,
+    $exclude_id = 0
+) {
+
+    $matches = get_posts( array(
+        'post_type' => 'plot31a_assignment',
+        'post_status' => array(
+            'publish',
+            'draft',
+            'pending',
+            'private',
+            'future',
+        ),
+        'posts_per_page' => 1,
+        'fields'         => 'ids',
+        'post__not_in'   => $exclude_id
+            ? array( $exclude_id )
+            : array(),
+        'meta_key'       => '_plot31a_assignment_start_event_id',
+        'meta_value'     => absint( $event_id ),
+    ) );
+
+    return ! empty( $matches )
+        ? (int) $matches[0]
+        : 0;
+}
+
+/**
+ * Validate a starting event.
+ */
+function plot31a_assignment_validate_start(
+    $event_id,
+    $assignment_id = 0
+) {
+
+    if (
+        ! $event_id ||
+        'plot31a_event' !== get_post_type( $event_id ) ||
+        'publish' !== get_post_status( $event_id )
+    ) {
+        return new WP_Error(
+            'invalid_start',
+            'Select a valid starting event.'
+        );
+    }
+
+    $event = plot31a_event_data( $event_id );
+
+    if ( is_wp_error( $event ) ) {
+        return $event;
+    }
+
+    if (
+        ! in_array(
+            $event['type'],
+            plot31a_assignment_start_types(),
+            true
+        ) ||
+        ! $event['to_id']
+    ) {
+        return new WP_Error(
+            'invalid_assignment_event',
+            'The selected event does not establish a growing location.'
+        );
+    }
+
+    if ( plot31a_assignment_find_for_event(
+        $event_id,
+        $assignment_id
+    ) ) {
+        return new WP_Error(
+            'duplicate_assignment',
+            'This event already has a location assignment.'
+        );
+    }
+
+    return $event;
+}
+
+/**
+ * Retrieve assignment details from its starting event.
+ */
+function plot31a_assignment_get_details( $post_id ) {
+
+    $event_id = absint(
+        get_post_meta(
+            $post_id,
+            '_plot31a_assignment_start_event_id',
+            true
+        )
+    );
+
+    $event = plot31a_assignment_validate_start(
+        $event_id,
+        $post_id
+    );
+
+    if ( is_wp_error( $event ) ) {
+        return $event;
+    }
+
+    $states = array(
+        'planned'   => 'planned',
+        'actual'    => 'active',
+        'cancelled' => 'cancelled',
+    );
+
+    return array(
+        'start_event_id' => $event_id,
+        'batch_id'       => $event['batch_id'],
+        'location_id'    => $event['to_id'],
+        'start_date'     => $event['date'],
+        'quantity'       => $event['quantity'],
+        'unit'           => $event['unit'],
+        'status'         => $states[ $event['state'] ],
+        'section'        => get_post_meta(
+            $post_id,
+            '_plot31a_assignment_section',
+            true
+        ),
+    );
+}
+
+/**
+ * Register the assignment details meta box.
+ */
+add_action(
+    'add_meta_boxes_plot31a_assignment',
+    'plot31a_add_assignment_meta_box'
+);
+
+function plot31a_add_assignment_meta_box() {
+
+    add_meta_box(
+        'plot31a_assignment_details',
+        'Location Assignment Details',
+        'plot31a_render_assignment_meta_box',
+        'plot31a_assignment',
+        'normal',
+        'high'
+    );
+}
+
+/**
+ * Display the assignment editing form.
+ */
+function plot31a_render_assignment_meta_box( $post ) {
+
+    wp_nonce_field(
+        'plot31a_save_assignment',
+        'plot31a_assignment_nonce'
+    );
+
+    $start_id = absint(
+        get_post_meta(
+            $post->ID,
+            '_plot31a_assignment_start_event_id',
+            true
+        )
+    );
+
+    $section = get_post_meta(
+        $post->ID,
+        '_plot31a_assignment_section',
+        true
+    );
+
+    ?>
+
+    <p>
+        <label for="plot31a_assignment_start_event">
+            <strong>Starting event</strong>
+        </label>
+    </p>
+
+    <select
+        name="plot31a_assignment_start_event"
+        id="plot31a_assignment_start_event"
+        class="widefat">
+
+        <option value="0">Select a growing event</option>
+
+        <?php foreach (
+            plot31a_assignment_start_events() as $event
+        ) :
+
+            $date = get_post_meta(
+                $event->ID,
+                '_plot31a_event_date',
+                true
+            );
+
+            $location_id = absint(
+                get_post_meta(
+                    $event->ID,
+                    '_plot31a_event_to_id',
+                    true
+                )
+            );
+
+            $label = implode(
+                ' | ',
+                array(
+                    plot31a_event_display_date( $date )
+                        ?: 'Unknown date',
+                    $event->post_title,
+                    plot31a_event_location_name( $location_id ),
+                )
+            );
+
+            ?>
+
+            <option value="<?php echo esc_attr( $event->ID ); ?>"
+                <?php selected( $start_id, $event->ID ); ?>>
+
+                <?php echo esc_html( $label ); ?>
+
+            </option>
+
+        <?php endforeach; ?>
+
+    </select>
+
+    <p class="description">
+        The batch, location, start date and initial quantity
+        are retrieved from this event.
+    </p>
+
+    <?php
+
+    $details = plot31a_assignment_get_details(
+        $post->ID
+    );
+
+    if ( ! is_wp_error( $details ) ) {
+
+        $units = plot31a_event_units();
+
+        $summary = array(
+            'Growing batch' => get_the_title(
+                $details['batch_id']
+            ),
+
+            'Growing location' => plot31a_event_location_name(
+                $details['location_id']
+            ),
+
+            'Start date' => plot31a_event_display_date(
+                $details['start_date']
+            ) ?: 'Unknown',
+
+            'Initial quantity' => '' !== $details['quantity']
+                ? trim(
+                    $details['quantity'] . ' ' .
+                    ( $units[ $details['unit'] ] ?? '' )
+                )
+                : 'Unknown',
+
+            'Assignment status' => ucfirst(
+                $details['status']
+            ),
+        );
+
+        echo '<table class="widefat striped"><tbody>';
+
+        foreach ( $summary as $label => $value ) {
+
+            printf(
+                '<tr><th scope="row">%s</th><td>%s</td></tr>',
+                esc_html( $label ),
+                esc_html( $value )
+            );
+        }
+
+        echo '</tbody></table>';
+
+    } elseif ( $start_id ) {
+
+        printf(
+            '<p style="color:#b32d2e;">%s</p>',
+            esc_html( $details->get_error_message() )
+        );
+    }
+
+    ?>
+
+    <p>
+        <label for="plot31a_assignment_section">
+            <strong>Bed section or arrangement</strong>
+        </label>
+    </p>
+
+    <input
+        type="text"
+        name="plot31a_assignment_section"
+        id="plot31a_assignment_section"
+        class="widefat"
+        value="<?php echo esc_attr( $section ); ?>"
+        placeholder="Optional: alternate rows, north half, etc.">
+
+    <p class="description">
+        Describe the part of the growing location
+        occupied by this batch, if relevant.
+    </p>
+
+    <?php
+}
+
+/**
+ * Verify the assignment form.
+ */
+function plot31a_assignment_valid_submission() {
+
+    return current_user_can( 'manage_options' ) &&
+        isset( $_POST['plot31a_assignment_nonce'] ) &&
+        is_string( $_POST['plot31a_assignment_nonce'] ) &&
+        wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_assignment_nonce']
+                )
+            ),
+            'plot31a_save_assignment'
+        );
+}
+
+/**
+ * Retrieve the submitted starting event.
+ */
+function plot31a_assignment_submitted_start() {
+
+    if (
+        ! isset( $_POST['plot31a_assignment_start_event'] ) ||
+        ! is_string( $_POST['plot31a_assignment_start_event'] )
+    ) {
+        return 0;
+    }
+
+    $value = wp_unslash(
+        $_POST['plot31a_assignment_start_event']
+    );
+
+    return ctype_digit( $value )
+        ? absint( $value )
+        : 0;
+}
+
+/**
+ * Prevent publication of invalid assignments.
+ */
+add_filter(
+    'wp_insert_post_data',
+    'plot31a_validate_assignment_publication',
+    10,
+    2
+);
+
+function plot31a_validate_assignment_publication(
+    $data,
+    $postarr
+) {
+
+    if (
+        'plot31a_assignment' !== $data['post_type'] ||
+        ! in_array(
+            $data['post_status'],
+            array( 'publish', 'future', 'private' ),
+            true
+        )
+    ) {
+        return $data;
+    }
+
+    $post_id = absint( $postarr['ID'] ?? 0 );
+
+    $event_id = plot31a_assignment_valid_submission()
+        ? plot31a_assignment_submitted_start()
+        : absint(
+            get_post_meta(
+                $post_id,
+                '_plot31a_assignment_start_event_id',
+                true
+            )
+        );
+
+    $validation = plot31a_assignment_validate_start(
+        $event_id,
+        $post_id
+    );
+
+    if ( is_wp_error( $validation ) ) {
+
+        $existing = plot31a_assignment_get_details(
+            $post_id
+        );
+
+        if ( is_wp_error( $existing ) ) {
+            $data['post_status'] = 'draft';
+        }
+    }
+
+    return $data;
+}
+
+/**
+ * Save the assignment.
+ */
+add_action(
+    'save_post_plot31a_assignment',
+    'plot31a_save_assignment'
+);
+
+function plot31a_save_assignment( $post_id ) {
+
+    if (
+        ! plot31a_assignment_valid_submission() ||
+        wp_is_post_autosave( $post_id ) ||
+        wp_is_post_revision( $post_id ) ||
+        ! current_user_can( 'edit_post', $post_id )
+    ) {
+        return;
+    }
+
+    $event_id = plot31a_assignment_submitted_start();
+
+    $validation = plot31a_assignment_validate_start(
+        $event_id,
+        $post_id
+    );
+
+    $error_key = 'plot31a_assignment_error_' .
+        get_current_user_id() . '_' . $post_id;
+
+    if ( is_wp_error( $validation ) ) {
+
+        set_transient(
+            $error_key,
+            $validation->get_error_message(),
+            5 * MINUTE_IN_SECONDS
+        );
+
+        return;
+    }
+
+    update_post_meta(
+        $post_id,
+        '_plot31a_assignment_start_event_id',
+        $event_id
+    );
+
+    if (
+        isset( $_POST['plot31a_assignment_section'] ) &&
+        is_string( $_POST['plot31a_assignment_section'] )
+    ) {
+
+        update_post_meta(
+            $post_id,
+            '_plot31a_assignment_section',
+            wp_slash(
+                sanitize_text_field(
+                    wp_unslash(
+                        $_POST['plot31a_assignment_section']
+                    )
+                )
+            )
+        );
+    }
+
+    delete_transient( $error_key );
+}
+
+/**
+ * Display assignment validation errors.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_assignment_validation_notice'
+);
+
+function plot31a_assignment_validation_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_assignment' !== $screen->post_type ||
+        'post' !== $screen->base
+    ) {
+        return;
+    }
+
+    $post_id = absint( $_GET['post'] ?? 0 );
+
+    $error_key = 'plot31a_assignment_error_' .
+        get_current_user_id() . '_' . $post_id;
+
+    $error = get_transient( $error_key );
+
+    if ( ! $error ) {
+        return;
+    }
+
+    delete_transient( $error_key );
+
+    printf(
+        '<div class="notice notice-error is-dismissible">
+            <p>%s Assignment details have not been updated.</p>
+        </div>',
+        esc_html( $error )
+    );
+}
