@@ -514,6 +514,259 @@ function plot31a_map_feature_summary(
 }
 
 /**
+ * Render an automatically fitting map label.
+ */
+function plot31a_render_fitted_map_label(
+    $title,
+    $x,
+    $y,
+    $width,
+    $height,
+    $secondary = '',
+    $id = ''
+) {
+    ?>
+
+    <text
+        <?php if ( $id ) : ?>
+            id="<?php echo esc_attr( $id ); ?>"
+        <?php endif; ?>
+
+        class="plot31a-fitted-label"
+        data-title="<?php echo esc_attr( $title ); ?>"
+        data-secondary="<?php echo esc_attr( $secondary ); ?>"
+        data-x="<?php echo esc_attr( $x ); ?>"
+        data-y="<?php echo esc_attr( $y ); ?>"
+        data-width="<?php echo esc_attr( $width ); ?>"
+        data-height="<?php echo esc_attr( $height ); ?>"
+        x="<?php echo esc_attr( $x + $width / 2 ); ?>"
+        y="<?php echo esc_attr( $y + $height / 2 ); ?>"
+        text-anchor="middle"
+        dominant-baseline="central"
+        font-size="<?php echo $width < 50 ? '8' : '11'; ?>"
+        fill="#263124"
+        pointer-events="none">
+
+        <?php echo esc_html( $title ); ?>
+
+    </text>
+
+    <?php
+}
+
+/**
+ * Fit text to the available dimensions.
+ */
+function plot31a_map_label_script() {
+    ?>
+
+    <script>
+    (function () {
+
+        const namespace = 'http://www.w3.org/2000/svg';
+
+        window.plot31aFitMapLabel = function (
+            label, x, y, width, height
+        ) {
+
+            const title =
+                label.getAttribute('data-title') || '';
+
+            const secondary =
+                label.getAttribute('data-secondary') || '';
+
+            const availableWidth = Math.max(1, width - 4);
+            const availableHeight = Math.max(1, height - 4);
+
+            const centreX = x + width / 2;
+            const centreY = y + height / 2;
+
+            function measure(text) {
+
+                label.textContent = text;
+
+                return label.getComputedTextLength();
+            }
+
+            function wrap(text) {
+
+                if (!text.trim()) {
+                    return [];
+                }
+
+                const words = text.trim().split(/\s+/);
+
+                const lines = [];
+
+                let line = '';
+
+                for (const word of words) {
+
+                    if (measure(word) > availableWidth) {
+                        return null;
+                    }
+
+                    const candidate = line
+                        ? line + ' ' + word
+                        : word;
+
+                    if (
+                        line &&
+                        measure(candidate) > availableWidth
+                    ) {
+                        lines.push(line);
+                        line = word;
+                    } else {
+                        line = candidate;
+                    }
+                }
+
+                if (line) {
+                    lines.push(line);
+                }
+
+                return lines;
+            }
+
+            function findFit(includeSecondary) {
+
+                const maximumSize = width < 50 ? 8 : 11;
+
+                for (
+                    let size = maximumSize;
+                    size >= 4;
+                    size -= 0.5
+                ) {
+
+                    label.setAttribute('font-size', size);
+
+                    const titleLines = wrap(title);
+
+                    if (!titleLines) {
+                        continue;
+                    }
+
+                    let lines = titleLines;
+
+                    if (includeSecondary && secondary) {
+
+                        const extraLines = wrap(secondary);
+
+                        if (!extraLines) {
+                            continue;
+                        }
+
+                        lines = lines.concat(extraLines);
+                    }
+
+                    const lineHeight = size * 1.15;
+
+                    if (
+                        lines.length * lineHeight <=
+                        availableHeight
+                    ) {
+
+                        return {
+                            lines: lines,
+                            size: size,
+                            lineHeight: lineHeight
+                        };
+                    }
+                }
+
+                return null;
+            }
+
+            let result = secondary
+                ? findFit(true)
+                : findFit(false);
+
+            if (secondary && (!result || result.size < 7)) {
+                result = findFit(false);
+            }
+
+            if (!result) {
+
+                label.setAttribute('font-size', 4);
+
+                const characters = Array.from(title);
+
+                let shortened = title;
+
+                while (
+                    characters.length &&
+                    measure(shortened) > availableWidth
+                ) {
+                    characters.pop();
+                    shortened = characters.join('') + '…';
+                }
+
+                if (
+                    measure(shortened) > availableWidth ||
+                    availableHeight < 4.6
+                ) {
+                    shortened = '';
+                }
+
+                result = {
+                    lines: [shortened],
+                    size: 4,
+                    lineHeight: 4.6
+                };
+            }
+
+            label.textContent = '';
+
+            label.setAttribute('font-size', result.size);
+
+            label.setAttribute('x', centreX);
+            label.setAttribute('y', centreY);
+
+            const startY =
+                centreY -
+                (result.lines.length - 1) *
+                result.lineHeight / 2;
+
+            result.lines.forEach(function (line, index) {
+
+                const tspan = document.createElementNS(
+                    namespace,
+                    'tspan'
+                );
+
+                tspan.setAttribute('x', centreX);
+
+                tspan.setAttribute(
+                    'y',
+                    startY + index * result.lineHeight
+                );
+
+                tspan.textContent = line;
+
+                label.appendChild(tspan);
+            });
+        };
+
+        document.querySelectorAll(
+            '.plot31a-fitted-label'
+        ).forEach(function (label) {
+
+            window.plot31aFitMapLabel(
+                label,
+                Number(label.getAttribute('data-x')),
+                Number(label.getAttribute('data-y')),
+                Number(label.getAttribute('data-width')),
+                Number(label.getAttribute('data-height'))
+            );
+        });
+
+    })();
+    </script>
+
+    <?php
+}
+
+/**
  * Render the administrator's map.
  */
 function plot31a_render_map_page() {
@@ -686,18 +939,6 @@ function plot31a_render_map_page() {
                         $feature->post_title . ': ' .
                         $summary['details'];
 
-                    $short = wp_html_excerpt(
-                        $summary['short'],
-                        max( 4, floor( $width / 5 ) ),
-                        '…'
-                    );
-
-                    $show_secondary =
-                        '' !== $short && $height >= 28;
-
-                    $centre_x = $x + $width / 2;
-                    $centre_y = $y + $height / 2;
-
                     ?>
 
                     <a href="<?php echo esc_url(
@@ -757,31 +998,25 @@ function plot31a_render_map_page() {
                                 $feature->post_title
                             ); ?>
 
-                        </text>
-
-                        <?php if ( $show_secondary ) : ?>
-
-                            <text
-                                x="<?php echo esc_attr( $centre_x ); ?>"
-                                y="<?php echo esc_attr( $centre_y + 10 ); ?>"
-                                text-anchor="middle"
-                                font-size="<?php
-                                    echo $width < 50 ? '7' : '9';
-                                ?>"
-                                fill="#263124">
-
-                                <?php echo esc_html( $short ); ?>
-
-                            </text>
-
-                        <?php endif; ?>
+                <?php
+                
+                plot31a_render_fitted_map_label(
+                    $feature->post_title,
+                    $x,
+                    $y,
+                    $width,
+                    $height,
+                    $summary['short']
+                );
+                
+                ?>
 
                     </a>
 
                 <?php endforeach; ?>
 
             </svg>
-
+        <?php plot31a_map_label_script(); ?>
         </div>
 
         <h2><?php echo esc_html( $views[$view] ); ?> legend</h2>
