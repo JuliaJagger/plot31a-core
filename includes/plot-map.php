@@ -70,7 +70,13 @@ function plot31a_initial_map_layout() {
             117, 4 + ( $i - 1 ) * 33, 56, 29
         );
     }
-
+    
+    $layout[ plot31a_normalise_feature_name( 'Shed' ) ] =
+        array( 0, 133, 53, 86 );
+    
+    $layout[ plot31a_normalise_feature_name( 'Water Collection' ) ] =
+        array( 0, 103, 53, 30 );
+    
     return $layout;
 }
 
@@ -659,22 +665,6 @@ function plot31a_render_map_page() {
 
                 <rect x="0" y="0" width="750" height="220"
                       fill="#afd38c" stroke="#6c8252"/>
-
-                <!-- Existing structures for orientation. -->
-
-                <rect x="0" y="103" width="53" height="30"
-                      fill="#b2cedb" stroke="#637c89"/>
-
-                <text x="26.5" y="120"
-                      text-anchor="middle"
-                      font-size="9">Water butt</text>
-
-                <rect x="0" y="133" width="53" height="86"
-                      fill="#c7af94" stroke="#806548"/>
-
-                <text x="26.5" y="177"
-                      text-anchor="middle"
-                      font-size="12">Shed</text>
 
                 <?php foreach ( $mapped as $item ) :
 
