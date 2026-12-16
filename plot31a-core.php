@@ -25,6 +25,7 @@ require_once __DIR__ . '/includes/location-assignments.php';
 require_once __DIR__ . '/includes/location-growing.php';
 require_once __DIR__ . '/includes/feature-overview.php';
 require_once __DIR__ . '/includes/growing-timeline.php';
+require_once __DIR__ . '/includes/harvests.php';
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
