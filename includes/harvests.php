@@ -459,3 +459,189 @@ function plot31a_save_harvest_measurements( $event_id ) {
         );
     }
 }
+
+/**
+ * Validate the submitted source assignment before
+ * harvest event details are saved.
+ */
+function plot31a_harvest_validate_submitted_source(
+    $event_id,
+    $event
+) {
+
+    if (
+        ! isset( $_POST['plot31a_event_source_nonce'] ) ||
+        ! is_string( $_POST['plot31a_event_source_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_event_source_nonce']
+                )
+            ),
+            'plot31a_save_event_source'
+        )
+    ) {
+
+        return new WP_Error(
+            'invalid_harvest_source_nonce',
+            'Harvest source validation failed.'
+        );
+    }
+
+    $raw_source = $_POST['plot31a_event_source_id'] ?? '0';
+
+    $raw_scope = $_POST['plot31a_event_source_scope']
+        ?? 'unknown';
+
+    if (
+        ! is_string( $raw_source ) ||
+        ! ctype_digit( $raw_source ) ||
+        strlen( $raw_source ) > 10 ||
+        ! is_string( $raw_scope )
+    ) {
+
+        return new WP_Error(
+            'invalid_harvest_source',
+            'Invalid source assignment.'
+        );
+    }
+
+    $source_id = absint( $raw_source );
+
+    $scope = sanitize_key(
+        wp_unslash( $raw_scope )
+    );
+
+    if ( ! array_key_exists(
+        $scope,
+        plot31a_assignment_scope_options()
+    ) ) {
+
+        return new WP_Error(
+            'invalid_harvest_scope',
+            'Select a valid harvest scope.'
+        );
+    }
+
+    if ( ! $source_id ) {
+
+        if (
+            'cancelled' === $event['state'] &&
+            'unknown' === $scope
+        ) {
+            return true;
+        }
+
+        return new WP_Error(
+            'missing_harvest_source',
+            'Select the location assignment for this harvest.'
+        );
+    }
+
+    if (
+        'plot31a_assignment' !== get_post_type( $source_id ) ||
+        'publish' !== get_post_status( $source_id )
+    ) {
+
+        return new WP_Error(
+            'invalid_harvest_assignment',
+            'Select a valid source assignment.'
+        );
+    }
+
+    $start_id = absint(
+        get_post_meta(
+            $source_id,
+            '_plot31a_assignment_start_event_id',
+            true
+        )
+    );
+
+    $start = plot31a_assignment_validate_start(
+        $start_id,
+        $source_id
+    );
+
+    if ( is_wp_error( $start ) ) {
+        return $start;
+    }
+
+    /*
+     * Confirm that the source belongs to this batch
+     * and growing location.
+     */
+    if (
+        $start['batch_id'] !== $event['batch_id'] ||
+        $start['to_id'] !== $event['from_id']
+    ) {
+
+        return new WP_Error(
+            'harvest_source_mismatch',
+            'The source assignment does not match the batch and location.'
+        );
+    }
+
+    $end_id = absint(
+        get_post_meta(
+            $source_id,
+            '_plot31a_assignment_end_event_id',
+            true
+        )
+    );
+
+    /*
+     * Preserve existing ending relationships.
+     */
+    if (
+        'whole' === $scope &&
+        'cancelled' !== $event['state'] &&
+        $end_id &&
+        $end_id !== $event_id
+    ) {
+
+        return new WP_Error(
+            'existing_assignment_ending',
+            'This assignment already has another ending event.'
+        );
+    }
+
+    $details = array(
+        'status' =>
+            'cancelled' === $start['state']
+                ? 'cancelled'
+                : 'active',
+        'end_event_id' => 0,
+        'end_date' => '',
+    );
+
+    /*
+     * Check any separate recorded ending event.
+     *
+     * Ignore this harvest's own ending relationship
+     * while it is being edited.
+     */
+    if ( $end_id && $end_id !== $event_id ) {
+
+        $end = plot31a_assignment_validate_end(
+            $end_id,
+            $start,
+            $start_id
+        );
+
+        if ( is_wp_error( $end ) ) {
+            return $end;
+        }
+
+        if ( $end ) {
+
+            $details['end_event_id'] = $end_id;
+            $details['end_date'] = $end['date'];
+        }
+    }
+
+    return plot31a_validate_harvest_source(
+        $event,
+        $start,
+        $details
+    );
+}
