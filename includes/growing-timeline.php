@@ -821,7 +821,7 @@ function plot31a_timeline_draw_chart(
                                             ); ?>;
                                             border:1px <?php echo esc_attr(
                                                 $border_style . ' ' . $border_colour
-                                            ); ?>;>
+                                            ); ?>;">
 
                                     </span>
 
