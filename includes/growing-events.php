@@ -322,6 +322,8 @@ function plot31a_render_event_meta_box( $post ) {
         Leave blank if unknown.
     </p>
 
+<div id="plot31a_event_quantity_fields">
+
     <p><strong>Quantity</strong></p>
 
     <input type="number"
@@ -347,6 +349,7 @@ function plot31a_render_event_meta_box( $post ) {
 
     </select>
 
+</div>
     <?php foreach (
         array( 'from_id', 'to_id' ) as $key
     ) : ?>
@@ -622,7 +625,26 @@ function plot31a_event_data( $post_id, $submitted = false ) {
             'Actual events cannot have a future date.'
         );
     }
+/*
+ * Harvests use separate produce measurements.
+ */
+if ( 'harvested' === $data['type'] ) {
 
+    $data['quantity'] = '';
+    $data['unit'] = '';
+
+    if ( $submitted ) {
+
+        $measurements =
+            plot31a_harvest_submitted_measurements(
+                $data['state']
+            );
+
+        if ( is_wp_error( $measurements ) ) {
+            return $measurements;
+        }
+    }
+}
     if ( '' !== $data['quantity'] ) {
 
         if (
