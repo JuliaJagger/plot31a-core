@@ -1236,3 +1236,249 @@ function plot31a_variety_requirement_notices() {
         esc_html( implode( ', ', $errors ) )
     );
 }
+/**
+ * Add Variety Catalogue columns.
+ */
+add_filter(
+    'manage_plot31a_variety_posts_columns',
+    'plot31a_variety_columns'
+);
+
+function plot31a_variety_columns( $columns ) {
+
+    return array(
+        'cb'           => $columns['cb'],
+        'title'        => 'Variety',
+        'parent_crop'  => 'Parent crop',
+        'variety_type' => 'Variety type',
+        'seed_type'    => 'Seed type',
+        'harvest'      => 'Harvest months',
+        'date'         => 'Date',
+    );
+}
+
+/**
+ * Populate the Variety Catalogue columns.
+ */
+add_action(
+    'manage_plot31a_variety_posts_custom_column',
+    'plot31a_variety_column_content',
+    10,
+    2
+);
+
+function plot31a_variety_column_content(
+    $column,
+    $post_id
+) {
+
+    if ( 'parent_crop' === $column ) {
+
+        $crop_id = absint(
+            get_post_meta(
+                $post_id,
+                '_plot31a_variety_crop_id',
+                true
+            )
+        );
+
+        if ( plot31a_variety_valid_crop( $crop_id ) ) {
+
+            printf(
+                '<a href="%s">%s</a>',
+                esc_url(
+                    get_edit_post_link( $crop_id )
+                ),
+                esc_html(
+                    get_the_title( $crop_id )
+                )
+            );
+
+        } elseif ( $crop_id ) {
+
+            echo 'Crop unavailable';
+
+        } else {
+
+            echo 'Not assigned';
+        }
+
+        return;
+    }
+
+    if ( 'harvest' === $column ) {
+
+        $months = plot31a_clean_calendar_months(
+            get_post_meta(
+                $post_id,
+                '_plot31a_variety_calendar_harvest',
+                true
+            )
+        );
+
+        $month_names = plot31a_calendar_months();
+        $labels = array();
+
+        foreach ( $months as $month ) {
+
+            $labels[] = $month_names[ $month ];
+        }
+
+        echo esc_html(
+            ! empty( $labels )
+                ? implode( ', ', $labels )
+                : 'Not specified'
+        );
+
+        return;
+    }
+
+    $fields = plot31a_variety_fields();
+
+    if ( ! isset( $fields[ $column ] ) ) {
+        return;
+    }
+
+    $value = get_post_meta(
+        $post_id,
+        '_plot31a_variety_' . $column,
+        true
+    );
+
+    if ( isset( $fields[ $column ]['options'] ) ) {
+
+        $value = $fields[ $column ]['options'][ $value ]
+            ?? 'Not specified';
+    }
+
+    echo esc_html(
+        '' !== $value
+            ? $value
+            : 'Not specified'
+    );
+}
+
+/**
+ * Get the selected parent crop filter.
+ */
+function plot31a_variety_filter_crop_id() {
+
+    if (
+        ! isset( $_GET['plot31a_filter_crop'] ) ||
+        ! is_string( $_GET['plot31a_filter_crop'] )
+    ) {
+        return 0;
+    }
+
+    $value = wp_unslash(
+        $_GET['plot31a_filter_crop']
+    );
+
+    if ( ! ctype_digit( $value ) ) {
+        return 0;
+    }
+
+    $crop_id = absint( $value );
+
+    return plot31a_variety_valid_crop( $crop_id )
+        ? $crop_id
+        : 0;
+}
+
+/**
+ * Display the parent crop filter.
+ */
+add_action(
+    'restrict_manage_posts',
+    'plot31a_variety_filters',
+    10,
+    2
+);
+
+function plot31a_variety_filters( $post_type, $which ) {
+
+    if (
+        'plot31a_variety' !== $post_type ||
+        'top' !== $which
+    ) {
+        return;
+    }
+
+    $current_crop = plot31a_variety_filter_crop_id();
+
+    ?>
+
+    <select name="plot31a_filter_crop"
+            aria-label="Filter by parent crop">
+
+        <option value="0">All crops</option>
+
+        <?php foreach (
+            plot31a_variety_available_crops() as $crop
+        ) : ?>
+
+            <option
+                value="<?php echo esc_attr(
+                    $crop->ID
+                ); ?>"
+                <?php selected(
+                    $current_crop,
+                    $crop->ID
+                ); ?>>
+
+                <?php echo esc_html(
+                    $crop->post_title
+                ); ?>
+
+            </option>
+
+        <?php endforeach; ?>
+
+    </select>
+
+    <?php
+}
+
+/**
+ * Apply the crop filter.
+ */
+add_action(
+    'pre_get_posts',
+    'plot31a_apply_variety_filters'
+);
+
+function plot31a_apply_variety_filters( $query ) {
+
+    if (
+        ! is_admin() ||
+        ! $query->is_main_query() ||
+        'plot31a_variety' !== $query->get( 'post_type' )
+    ) {
+        return;
+    }
+
+    $crop_id = plot31a_variety_filter_crop_id();
+
+    if ( ! $crop_id ) {
+        return;
+    }
+
+    $meta_query = array(
+        'relation' => 'AND',
+        array(
+            'key'     => '_plot31a_variety_crop_id',
+            'value'   => $crop_id,
+            'compare' => '=',
+            'type'    => 'NUMERIC',
+        ),
+    );
+
+    $existing = $query->get( 'meta_query' );
+
+    if ( is_array( $existing ) && ! empty( $existing ) ) {
+
+        $meta_query[] = $existing;
+    }
+
+    $query->set( 'meta_query', $meta_query );
+}
