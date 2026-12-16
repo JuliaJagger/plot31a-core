@@ -1479,7 +1479,8 @@ function plot31a_render_event_source_box( $post ) {
                 'moved',
                 'transplanted',
                 'given_away',
-                'loss'
+                'loss',
+                'harvested'
             ];
 
             function refreshSourceAssignments() {
@@ -1545,6 +1546,94 @@ function plot31a_render_event_source_box( $post ) {
 
     <?php
 }
+/**
+ * Validate a harvest against its source assignment.
+ */
+function plot31a_validate_harvest_source(
+    $event,
+    $start,
+    $details
+) {
+
+    if ( 'cancelled' === $details['status'] ) {
+
+        return new WP_Error(
+            'cancelled_harvest_source',
+            'A cancelled assignment cannot be harvested.'
+        );
+    }
+
+    if (
+        'actual' === $event['state'] &&
+        'actual' !== $start['state']
+    ) {
+
+        return new WP_Error(
+            'harvest_before_planting',
+            'An actual harvest requires an actual starting event.'
+        );
+    }
+
+    /*
+     * Compare the harvest date with the starting date
+     * at their common known precision.
+     */
+    if (
+        '' !== $event['date'] &&
+        '' !== $start['date']
+    ) {
+
+        $length = min(
+            strlen( $event['date'] ),
+            strlen( $start['date'] )
+        );
+
+        if ( strcmp(
+            substr( $event['date'], 0, $length ),
+            substr( $start['date'], 0, $length )
+        ) < 0 ) {
+
+            return new WP_Error(
+                'harvest_before_start',
+                'The harvest cannot precede the growing assignment.'
+            );
+        }
+    }
+
+    /*
+     * A harvest must not occur after an actual
+     * ending event for this assignment.
+     */
+    if (
+        ! empty( $details['end_event_id'] ) &&
+        ! empty( $details['end_date'] ) &&
+        '' !== $event['date'] &&
+        'actual' === get_post_meta(
+            $details['end_event_id'],
+            '_plot31a_event_state',
+            true
+        )
+    ) {
+
+        $length = min(
+            strlen( $event['date'] ),
+            strlen( $details['end_date'] )
+        );
+
+        if ( strcmp(
+            substr( $event['date'], 0, $length ),
+            substr( $details['end_date'], 0, $length )
+        ) > 0 ) {
+
+            return new WP_Error(
+                'harvest_after_end',
+                'The harvest cannot occur after the assignment has ended.'
+            );
+        }
+    }
+
+    return true;
+}
 
 /**
  * Save source assignment and movement scope.
@@ -1599,7 +1688,10 @@ function plot31a_save_event_source_details( $event_id ) {
     if (
         in_array(
             $event['type'],
-            plot31a_assignment_end_types(),
+            array_merge(
+                plot31a_assignment_end_types(),
+                array( 'harvested' )
+            ),
             true
         ) &&
         $event['from_id']
@@ -1673,11 +1765,22 @@ function plot31a_save_event_source_details( $event_id ) {
                 return;
             }
 
-            $validation = plot31a_assignment_validate_end(
-                $event_id,
-                $start,
-                $details['start_event_id']
-            );
+            if ( 'harvested' === $event['type'] ) {
+            
+                $validation = plot31a_validate_harvest_source(
+                    $event,
+                    $start,
+                    $details
+                );
+            
+            } else {
+            
+                $validation = plot31a_assignment_validate_end(
+                    $event_id,
+                    $start,
+                    $details['start_event_id']
+                );
+            }
 
             if ( is_wp_error( $validation ) ) {
 
