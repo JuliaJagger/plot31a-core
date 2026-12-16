@@ -1747,3 +1747,352 @@ function plot31a_event_source_notice() {
         esc_html( $error )
     );
 }
+/**
+ * Automatically link whole-assignment ending events.
+ *
+ * Runs after event metadata, destination assignments
+ * and source assignment details have been saved.
+ */
+add_action(
+    'save_post_plot31a_event',
+    'plot31a_auto_end_assignment',
+    50
+);
+
+function plot31a_auto_end_assignment( $event_id ) {
+
+    if (
+        ! plot31a_event_valid_submission() ||
+        wp_is_post_autosave( $event_id ) ||
+        wp_is_post_revision( $event_id ) ||
+        ! current_user_can( 'edit_post', $event_id ) ||
+        'publish' !== get_post_status( $event_id ) ||
+        ! isset( $_POST['plot31a_event_source_nonce'] ) ||
+        ! is_string( $_POST['plot31a_event_source_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_event_source_nonce']
+                )
+            ),
+            'plot31a_save_event_source'
+        )
+    ) {
+        return;
+    }
+
+    $submitted = plot31a_event_data(
+        $event_id,
+        true
+    );
+
+    $event = plot31a_event_data( $event_id );
+
+    if (
+        is_wp_error( $submitted ) ||
+        is_wp_error( $event )
+    ) {
+        return;
+    }
+
+    $user_id = get_current_user_id();
+
+    $notice_key = 'plot31a_auto_end_' .
+        $user_id . '_' . $event_id;
+
+    $source_error = 'plot31a_source_error_' .
+        $user_id . '_' . $event_id;
+
+    // Do not act on rejected source details.
+    if ( get_transient( $source_error ) ) {
+        return;
+    }
+
+    $source_id = absint(
+        get_post_meta(
+            $event_id,
+            '_plot31a_event_source_assignment_id',
+            true
+        )
+    );
+
+    $scope = get_post_meta(
+        $event_id,
+        '_plot31a_event_source_scope',
+        true
+    );
+
+    // Confirm that the submitted source information
+    // matches the stored metadata.
+    if (
+        in_array(
+            $event['type'],
+            plot31a_assignment_end_types(),
+            true
+        ) &&
+        $event['from_id']
+    ) {
+
+        $raw_source = $_POST['plot31a_event_source_id'] ?? '0';
+
+        $raw_scope = $_POST['plot31a_event_source_scope']
+            ?? 'unknown';
+
+        if (
+            ! is_string( $raw_source ) ||
+            ! ctype_digit( $raw_source ) ||
+            ! is_string( $raw_scope ) ||
+            absint( $raw_source ) !== $source_id ||
+            sanitize_key( wp_unslash( $raw_scope ) ) !== $scope
+        ) {
+            return;
+        }
+
+    } elseif (
+        $source_id ||
+        'unknown' !== $scope
+    ) {
+        return;
+    }
+
+    $desired_id = 'whole' === $scope
+        ? $source_id
+        : 0;
+
+    $messages = array();
+
+    /**
+     * Remove obsolete automatic ending relationships.
+     *
+     * Only remove relationships originally created
+     * by this automation, never manual relationships.
+     */
+    $previous = get_posts( array(
+        'post_type' => 'plot31a_assignment',
+        'post_status' => array(
+            'publish',
+            'draft',
+            'pending',
+            'private',
+            'future',
+            'trash',
+        ),
+        'posts_per_page' => -1,
+        'fields'         => 'ids',
+        'meta_key'       => '_plot31a_assignment_auto_end_event_id',
+        'meta_value'     => $event_id,
+    ) );
+
+    foreach ( $previous as $assignment_id ) {
+
+        $assignment_id = (int) $assignment_id;
+
+        if ( $assignment_id === $desired_id ) {
+            continue;
+        }
+
+        $current_end = absint(
+            get_post_meta(
+                $assignment_id,
+                '_plot31a_assignment_end_event_id',
+                true
+            )
+        );
+
+        if ( $current_end === $event_id ) {
+
+            delete_post_meta(
+                $assignment_id,
+                '_plot31a_assignment_end_event_id'
+            );
+
+            $messages[] =
+                'Previous automatic ending relationship removed.';
+        }
+
+        delete_post_meta(
+            $assignment_id,
+            '_plot31a_assignment_auto_end_event_id'
+        );
+    }
+
+    /**
+     * Establish the new automatic ending relationship.
+     */
+    if ( $desired_id ) {
+
+        $start_id = absint(
+            get_post_meta(
+                $desired_id,
+                '_plot31a_assignment_start_event_id',
+                true
+            )
+        );
+
+        $start = plot31a_assignment_validate_start(
+            $start_id,
+            $desired_id
+        );
+
+        if (
+            'plot31a_assignment' !== get_post_type( $desired_id ) ||
+            'publish' !== get_post_status( $desired_id ) ||
+            is_wp_error( $start )
+        ) {
+
+            $messages[] =
+                'Automatic ending requires a valid source assignment.';
+
+        } else {
+
+            $validation = plot31a_assignment_validate_end(
+                $event_id,
+                $start,
+                $start_id
+            );
+
+            if ( is_wp_error( $validation ) ) {
+
+                $messages[] =
+                    $validation->get_error_message();
+
+            } else {
+
+                $existing_end = absint(
+                    get_post_meta(
+                        $desired_id,
+                        '_plot31a_assignment_end_event_id',
+                        true
+                    )
+                );
+
+                if (
+                    $existing_end &&
+                    $existing_end !== $event_id
+                ) {
+
+                    $messages[] =
+                        'The source already has another ending event. ' .
+                        'The existing relationship has been preserved.';
+
+                } elseif ( $existing_end === $event_id ) {
+
+                    $messages[] =
+                        'This ending event is already linked to the source assignment.';
+
+                } elseif ( 'cancelled' !== $event['state'] ) {
+
+                    update_post_meta(
+                        $desired_id,
+                        '_plot31a_assignment_end_event_id',
+                        $event_id
+                    );
+
+                    if (
+                        $event_id === absint(
+                            get_post_meta(
+                                $desired_id,
+                                '_plot31a_assignment_end_event_id',
+                                true
+                            )
+                        )
+                    ) {
+
+                        update_post_meta(
+                            $desired_id,
+                            '_plot31a_assignment_auto_end_event_id',
+                            $event_id
+                        );
+
+                        $messages[] = 'actual' === $event['state']
+                            ? 'Source location assignment completed.'
+                            : 'Planned ending event linked automatically.';
+
+                    } else {
+
+                        $messages[] =
+                            'Automatic ending relationship could not be saved.';
+                    }
+                }
+            }
+        }
+    }
+
+    // Warn about any remaining manually selected ending
+    // relationship that does not match the new scope.
+    $remaining = get_posts( array(
+        'post_type'      => 'plot31a_assignment',
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+        'fields'         => 'ids',
+        'meta_key'       => '_plot31a_assignment_end_event_id',
+        'meta_value'     => $event_id,
+    ) );
+
+    foreach ( $remaining as $assignment_id ) {
+
+        if ( (int) $assignment_id !== $desired_id ) {
+
+            $messages[] =
+                'A separate ending relationship remains linked. ' .
+                'Please review it because the movement scope has changed.';
+
+            break;
+        }
+    }
+
+    if ( ! empty( $messages ) ) {
+
+        set_transient(
+            $notice_key,
+            $messages,
+            5 * MINUTE_IN_SECONDS
+        );
+    }
+}
+
+/**
+ * Display automatic ending feedback.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_auto_end_notice'
+);
+
+function plot31a_auto_end_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_event' !== $screen->post_type ||
+        'post' !== $screen->base
+    ) {
+        return;
+    }
+
+    $event_id = absint( $_GET['post'] ?? 0 );
+
+    $notice_key = 'plot31a_auto_end_' .
+        get_current_user_id() . '_' . $event_id;
+
+    $messages = get_transient( $notice_key );
+
+    if ( ! is_array( $messages ) || empty( $messages ) ) {
+        return;
+    }
+
+    delete_transient( $notice_key );
+
+    echo '<div class="notice notice-info is-dismissible">';
+
+    foreach ( $messages as $message ) {
+
+        printf(
+            '<p>%s</p>',
+            esc_html( $message )
+        );
+    }
+
+    echo '</div>';
+}
