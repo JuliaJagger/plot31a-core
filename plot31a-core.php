@@ -19,6 +19,7 @@ require_once __DIR__ . '/includes/layout-editor.php';
 require_once __DIR__ . '/includes/crops.php';
 require_once __DIR__ . '/includes/crop-setup.php';
 require_once __DIR__ . '/includes/varieties.php';
+require_once __DIR__ . '/includes/growing-batches.php';
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
