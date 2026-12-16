@@ -748,3 +748,491 @@ function plot31a_save_variety_calendar( $post_id ) {
         );
     }
 }
+/**
+ * Define numerical growing requirements.
+ */
+function plot31a_variety_requirement_ranges() {
+
+    return array(
+        'plant_spacing' => array(
+            'label' => 'Plant spacing (cm)',
+            'step'  => '0.1',
+            'min'   => '0.1',
+        ),
+        'row_spacing' => array(
+            'label' => 'Row spacing (cm)',
+            'step'  => '0.1',
+            'min'   => '0.1',
+        ),
+        'sowing_depth' => array(
+            'label' => 'Sowing depth (cm)',
+            'step'  => '0.01',
+            'min'   => '0',
+        ),
+        'maturity_days' => array(
+            'label' => 'Days to maturity',
+            'step'  => '1',
+            'min'   => '1',
+        ),
+    );
+}
+
+/**
+ * Define other growing requirements.
+ */
+function plot31a_variety_requirement_options() {
+
+    return array(
+
+        'maturity_basis' => array(
+            'label' => 'Maturity measured from',
+            'options' => array(
+                ''           => 'Not specified',
+                'sowing'     => 'Sowing',
+                'transplant' => 'Transplanting',
+                'planting'   => 'Planting',
+            ),
+        ),
+
+        'environment' => array(
+            'label' => 'Growing environment',
+            'options' => array(
+                ''          => 'Not specified',
+                'outdoors'  => 'Outdoors',
+                'protected' => 'Under cover',
+                'either'    => 'Outdoors or under cover',
+                'indoors'   => 'Indoors',
+            ),
+        ),
+
+        'support' => array(
+            'label' => 'Recommended support',
+            'options' => array(
+                ''        => 'Not specified',
+                'none'    => 'None',
+                'canes'   => 'Canes',
+                'trellis' => 'Trellis',
+                'netting' => 'Climbing netting',
+                'stakes'  => 'Stakes',
+                'cage'    => 'Plant cage',
+                'other'   => 'Other',
+            ),
+        ),
+
+    );
+}
+
+/**
+ * Register growing requirements meta box.
+ */
+add_action(
+    'add_meta_boxes_plot31a_variety',
+    'plot31a_add_variety_requirements'
+);
+
+function plot31a_add_variety_requirements() {
+
+    add_meta_box(
+        'plot31a_variety_requirements',
+        'Growing Requirements',
+        'plot31a_render_variety_requirements',
+        'plot31a_variety',
+        'normal',
+        'default'
+    );
+}
+
+/**
+ * Display the growing requirements.
+ */
+function plot31a_render_variety_requirements( $post ) {
+
+    wp_nonce_field(
+        'plot31a_save_variety_requirements',
+        'plot31a_requirements_nonce'
+    );
+
+    $prefix = '_plot31a_variety_requirement_';
+
+    ?>
+
+    <p>
+        All fields are optional.
+        For a single value, enter it in the From column.
+    </p>
+
+    <table class="widefat striped">
+
+        <thead>
+            <tr>
+                <th scope="col">Requirement</th>
+                <th scope="col">From</th>
+                <th scope="col">To</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            <?php foreach (
+                plot31a_variety_requirement_ranges()
+                as $key => $field
+            ) : ?>
+
+                <tr>
+
+                    <th scope="row">
+
+                        <?php echo esc_html(
+                            $field['label']
+                        ); ?>
+
+                    </th>
+
+                    <?php foreach (
+                        array( 'min', 'max' ) as $bound
+                    ) :
+
+                        $name = $key . '_' . $bound;
+
+                        $value = get_post_meta(
+                            $post->ID,
+                            $prefix . $name,
+                            true
+                        );
+
+                        ?>
+
+                        <td>
+
+                            <input
+                                type="number"
+                                class="widefat"
+                                name="plot31a_requirements[<?php
+                                    echo esc_attr( $name );
+                                ?>]"
+                                value="<?php
+                                    echo esc_attr( $value );
+                                ?>"
+                                step="<?php
+                                    echo esc_attr( $field['step'] );
+                                ?>"
+                                min="<?php
+                                    echo esc_attr( $field['min'] );
+                                ?>"
+                                aria-label="<?php
+                                    echo esc_attr(
+                                        $field['label'] . ' ' .
+                                        ( 'min' === $bound
+                                            ? 'From'
+                                            : 'To' )
+                                    );
+                                ?>"
+                            >
+
+                        </td>
+
+                    <?php endforeach; ?>
+
+                </tr>
+
+            <?php endforeach; ?>
+
+        </tbody>
+
+    </table>
+
+    <?php foreach (
+        plot31a_variety_requirement_options()
+        as $key => $field
+    ) :
+
+        $value = get_post_meta(
+            $post->ID,
+            $prefix . $key,
+            true
+        );
+
+        ?>
+
+        <p>
+            <label for="plot31a_requirement_<?php
+                echo esc_attr( $key );
+            ?>">
+                <strong><?php echo esc_html(
+                    $field['label']
+                ); ?></strong>
+            </label>
+        </p>
+
+        <select
+            class="widefat"
+            id="plot31a_requirement_<?php
+                echo esc_attr( $key );
+            ?>"
+            name="plot31a_requirements[<?php
+                echo esc_attr( $key );
+            ?>]">
+
+            <?php foreach (
+                $field['options'] as $option => $label
+            ) : ?>
+
+                <option value="<?php
+                    echo esc_attr( $option );
+                ?>"
+                    <?php selected( $value, $option ); ?>>
+
+                    <?php echo esc_html( $label ); ?>
+
+                </option>
+
+            <?php endforeach; ?>
+
+        </select>
+
+    <?php endforeach; ?>
+
+    <p>
+        <label for="plot31a_requirement_instructions">
+            <strong>Additional growing instructions</strong>
+        </label>
+    </p>
+
+    <textarea
+        id="plot31a_requirement_instructions"
+        name="plot31a_requirements[instructions]"
+        class="widefat"
+        rows="4"><?php
+            echo esc_textarea(
+                get_post_meta(
+                    $post->ID,
+                    $prefix . 'instructions',
+                    true
+                )
+            );
+        ?></textarea>
+
+    <?php
+}
+
+/**
+ * Validate a numerical requirement.
+ *
+ * Blank values are allowed.
+ * Null indicates an invalid value.
+ */
+function plot31a_validate_requirement_number(
+    $value,
+    $field
+) {
+
+    if ( ! is_string( $value ) ) {
+        return null;
+    }
+
+    $value = trim( $value );
+
+    if ( '' === $value ) {
+        return '';
+    }
+
+    $pattern = '1' === $field['step']
+        ? '/^\d+$/'
+        : ( '0.1' === $field['step']
+            ? '/^\d+(?:\.\d)?$/'
+            : '/^\d+(?:\.\d{1,2})?$/' );
+
+    if (
+        strlen( $value ) > 10 ||
+        ! preg_match( $pattern, $value ) ||
+        (float) $value < (float) $field['min']
+    ) {
+        return null;
+    }
+
+    return $value;
+}
+
+/**
+ * Save growing requirements.
+ */
+add_action(
+    'save_post_plot31a_variety',
+    'plot31a_save_variety_requirements'
+);
+
+function plot31a_save_variety_requirements( $post_id ) {
+
+    if (
+        ! isset( $_POST['plot31a_requirements_nonce'] ) ||
+        ! is_string( $_POST['plot31a_requirements_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_requirements_nonce']
+                )
+            ),
+            'plot31a_save_variety_requirements'
+        )
+    ) {
+        return;
+    }
+
+    if (
+        wp_is_post_autosave( $post_id ) ||
+        wp_is_post_revision( $post_id ) ||
+        ! current_user_can( 'edit_post', $post_id )
+    ) {
+        return;
+    }
+
+    $submitted = $_POST['plot31a_requirements'] ?? array();
+
+    if ( ! is_array( $submitted ) ) {
+        return;
+    }
+
+    $submitted = wp_unslash( $submitted );
+
+    $prefix = '_plot31a_variety_requirement_';
+    $errors = array();
+
+    foreach (
+        plot31a_variety_requirement_ranges()
+        as $key => $field
+    ) {
+
+        $min = plot31a_validate_requirement_number(
+            $submitted[ $key . '_min' ] ?? '',
+            $field
+        );
+
+        $max = plot31a_validate_requirement_number(
+            $submitted[ $key . '_max' ] ?? '',
+            $field
+        );
+
+        if (
+            null === $min ||
+            null === $max ||
+            (
+                '' !== $min &&
+                '' !== $max &&
+                (float) $max < (float) $min
+            )
+        ) {
+
+            $errors[] = $field['label'];
+
+            continue;
+        }
+
+        update_post_meta(
+            $post_id,
+            $prefix . $key . '_min',
+            $min
+        );
+
+        update_post_meta(
+            $post_id,
+            $prefix . $key . '_max',
+            $max
+        );
+    }
+
+    foreach (
+        plot31a_variety_requirement_options()
+        as $key => $field
+    ) {
+
+        $value = $submitted[ $key ] ?? '';
+
+        if (
+            is_string( $value ) &&
+            array_key_exists( $value, $field['options'] )
+        ) {
+
+            update_post_meta(
+                $post_id,
+                $prefix . $key,
+                $value
+            );
+        }
+    }
+
+    if (
+        isset( $submitted['instructions'] ) &&
+        is_string( $submitted['instructions'] )
+    ) {
+
+        update_post_meta(
+            $post_id,
+            $prefix . 'instructions',
+            wp_slash(
+                sanitize_textarea_field(
+                    $submitted['instructions']
+                )
+            )
+        );
+    }
+
+    $error_key = 'plot31a_req_errors_' .
+        get_current_user_id() . '_' . $post_id;
+
+    if ( ! empty( $errors ) ) {
+
+        set_transient(
+            $error_key,
+            $errors,
+            5 * MINUTE_IN_SECONDS
+        );
+
+    } else {
+
+        delete_transient( $error_key );
+    }
+}
+
+/**
+ * Display requirement validation errors.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_variety_requirement_notices'
+);
+
+function plot31a_variety_requirement_notices() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_variety' !== $screen->post_type ||
+        'post' !== $screen->base
+    ) {
+        return;
+    }
+
+    $post_id = absint( $_GET['post'] ?? 0 );
+
+    $error_key = 'plot31a_req_errors_' .
+        get_current_user_id() . '_' . $post_id;
+
+    $errors = get_transient( $error_key );
+
+    if ( ! is_array( $errors ) || empty( $errors ) ) {
+        return;
+    }
+
+    delete_transient( $error_key );
+
+    printf(
+        '<div class="notice notice-error is-dismissible">
+            <p>Invalid growing requirements: %s.
+            Previous values have been preserved.
+            Check that the To value is not lower
+            than the From value.</p>
+        </div>',
+        esc_html( implode( ', ', $errors ) )
+    );
+}
