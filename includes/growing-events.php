@@ -824,3 +824,35 @@ function plot31a_event_display_date( $date ) {
         )
     );
 }
+/**
+ * Convert a UK date into database format.
+ */
+function plot31a_event_date_to_storage( $date ) {
+
+    $date = trim( $date );
+
+    // Convert DD/MM/YYYY to YYYY-MM-DD.
+    if ( preg_match(
+        '/^(\d{2})\/(\d{2})\/(\d{4})$/D',
+        $date,
+        $parts
+    ) ) {
+
+        $date = $parts[3] . '-' .
+                $parts[2] . '-' .
+                $parts[1];
+
+    // Convert MM/YYYY to YYYY-MM.
+    } elseif ( preg_match(
+        '/^(\d{2})\/(\d{4})$/D',
+        $date,
+        $parts
+    ) ) {
+
+        $date = $parts[2] . '-' . $parts[1];
+    }
+
+    return plot31a_event_valid_date( $date )
+        ? $date
+        : false;
+}
