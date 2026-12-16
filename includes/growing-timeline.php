@@ -556,6 +556,21 @@ function plot31a_timeline_draw_chart(
             );
         }
     }
+        usort( $rows, function ( $a, $b ) {
+        
+            $date_comparison = strcmp(
+                $a['item']['start_bounds'][0],
+                $b['item']['start_bounds'][0]
+            );
+        
+            if ( 0 !== $date_comparison ) {
+                return $date_comparison;
+            }
+        
+            return $a['item']['assignment_id']
+                <=> $b['item']['assignment_id'];
+        } );        
+
 
     ?>
 
@@ -709,13 +724,70 @@ function plot31a_timeline_draw_chart(
 
                             <?php endif; ?>
 
-                            <div style="font-size:11px;">
 
-                                <?php echo esc_html(
-                                    ucfirst( $item['status'] )
-                                ); ?>
+        <div style="font-size:11px;color:#646970;">
+        
+            <?php echo esc_html(
+                ucfirst( $item['status'] )
+            ); ?>
+        
+            <?php if ( ! empty( $item['section'] ) ) : ?>
+        
+                —
+                <?php echo esc_html(
+                    $item['section']
+                ); ?>
+        
+            <?php endif; ?>
+        
+        </div>
+        
+        <div style="font-size:11px;margin-top:3px;">
+        
+            <?php echo esc_html(
+                plot31a_event_display_date(
+                    $item['start_date']
+                ) ?: 'Unknown'
+            ); ?>
+        
+            —
+        
+            <?php echo esc_html(
+                plot31a_event_display_date(
+                    $item['end_date']
+                ) ?: 'Open-ended'
+            ); ?>
+        
+            <?php if (
+                ! empty( $item['end_event_id'] ) &&
+                ! empty( $item['end_date'] ) &&
+                'planned' === get_post_meta(
+                    $item['end_event_id'],
+                    '_plot31a_event_state',
+                    true
+                )
+            ) : ?>
+        
+                (planned)
+        
+            <?php endif; ?>
+        
+        </div>
+        
+        <div style="font-size:11px;margin-top:3px;">
+        
+            <a href="<?php echo esc_url(
+                get_edit_post_link(
+                    $item['assignment_id']
+                )
+            ); ?>">
+        
+                View assignment
+        
+            </a>
+        
+        </div>
 
-                            </div>
 
                         </td>
 
