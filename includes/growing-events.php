@@ -96,6 +96,7 @@ function plot31a_event_types() {
         'thinned' => array( 'Thinned', 'optional', 'none' ),
         'loss' => array( 'Plant loss', 'optional', 'none' ),
         'given_away' => array( 'Given away', 'optional', 'none' ),
+        'harvested' => array( 'Harvested', 'required', 'none' ),
         'cleared' => array( 'Cleared', 'required', 'none' ),
         'observation' => array( 'Observation', 'optional', 'none' ),
     );
