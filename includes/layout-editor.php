@@ -292,18 +292,6 @@ function plot31a_render_layout_editor() {
                     <rect x="0" y="0" width="750" height="220"
                           fill="#afd38c" stroke="#6c8252"/>
 
-                    <rect x="0" y="103" width="53" height="30"
-                          fill="#b2cedb" stroke="#637c89"/>
-
-                    <text x="26.5" y="120" text-anchor="middle"
-                          font-size="9">Water butt</text>
-
-                    <rect x="0" y="133" width="53" height="86"
-                          fill="#c7af94" stroke="#806548"/>
-
-                    <text x="26.5" y="177" text-anchor="middle"
-                          font-size="12">Shed</text>
-
                     <?php foreach ( $features as $feature ) :
 
                         if ( $feature->ID === $selected_id ) {
