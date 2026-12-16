@@ -564,8 +564,21 @@ function plot31a_event_data( $post_id, $submitted = false ) {
         return new WP_Error( 'invalid_state', 'Invalid event status.' );
     }
 
-    if ( ! plot31a_event_valid_date( $data['date'] ) ) {
-        return new WP_Error( 'invalid_date', 'Check the event date.' );
+    if ( $submitted ) {
+    
+        $data['date'] = plot31a_event_date_to_storage(
+            $data['date']
+        );
+    }
+    
+    if (
+        false === $data['date'] ||
+        ! plot31a_event_valid_date( $data['date'] )
+    ) {
+        return new WP_Error(
+            'invalid_date',
+            'Enter a valid date in DD/MM/YYYY, MM/YYYY or YYYY format.'
+        );
     }
 
     if (
