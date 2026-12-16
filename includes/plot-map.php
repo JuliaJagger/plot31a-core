@@ -982,22 +982,6 @@ function plot31a_render_map_page() {
 
                         ?>
 
-                        <text
-                            x="<?php echo esc_attr( $centre_x ); ?>"
-                            y="<?php echo esc_attr(
-                                $centre_y +
-                                ( $show_secondary ? -2 : 3 )
-                            ); ?>"
-                            text-anchor="middle"
-                            font-size="<?php
-                                echo $width < 50 ? '8' : '11';
-                            ?>"
-                            fill="#263124">
-
-                            <?php echo esc_html(
-                                $feature->post_title
-                            ); ?>
-
                 <?php
                 
                 plot31a_render_fitted_map_label(
