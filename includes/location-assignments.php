@@ -212,14 +212,18 @@ function plot31a_assignment_get_details( $post_id ) {
         )
     );
 
-    $event = plot31a_assignment_validate_start(
-        $event_id,
-        $post_id
-    );
+    $relationships =
+        plot31a_assignment_validate_relationships(
+            $event_id,
+            $post_id
+        );
 
-    if ( is_wp_error( $event ) ) {
-        return $event;
+    if ( is_wp_error( $relationships ) ) {
+        return $relationships;
     }
+
+    $event = $relationships['start'];
+    $end = $relationships['end'];
 
     $states = array(
         'planned'   => 'planned',
@@ -227,14 +231,29 @@ function plot31a_assignment_get_details( $post_id ) {
         'cancelled' => 'cancelled',
     );
 
+    $status = $states[ $event['state'] ];
+
+    if (
+        'active' === $status &&
+        $end &&
+        'actual' === $end['state']
+    ) {
+        $status = 'completed';
+    }
+
     return array(
         'start_event_id' => $event_id,
+        'end_event_id'   => $relationships['end_id'],
         'batch_id'       => $event['batch_id'],
         'location_id'    => $event['to_id'],
         'start_date'     => $event['date'],
+        'end_date'       => $end &&
+            'cancelled' !== $end['state']
+                ? $end['date']
+                : '',
         'quantity'       => $event['quantity'],
         'unit'           => $event['unit'],
-        'status'         => $states[ $event['state'] ],
+        'status'         => $status,
         'section'        => get_post_meta(
             $post_id,
             '_plot31a_assignment_section',
@@ -505,9 +524,10 @@ function plot31a_validate_assignment_publication(
             )
         );
 
-    $validation = plot31a_assignment_validate_start(
+    $validation = plot31a_assignment_validate_relationships(
         $event_id,
-        $post_id
+        $post_id,
+        plot31a_assignment_valid_submission()
     );
 
     if ( is_wp_error( $validation ) ) {
@@ -545,9 +565,10 @@ function plot31a_save_assignment( $post_id ) {
 
     $event_id = plot31a_assignment_submitted_start();
 
-    $validation = plot31a_assignment_validate_start(
+    $validation = plot31a_assignment_validate_relationships(
         $event_id,
-        $post_id
+        $post_id,
+        true
     );
 
     $error_key = 'plot31a_assignment_error_' .
@@ -569,7 +590,13 @@ function plot31a_save_assignment( $post_id ) {
         '_plot31a_assignment_start_event_id',
         $event_id
     );
-
+    
+    update_post_meta(
+        $post_id,
+        '_plot31a_assignment_end_event_id',
+        $validation['end_id']
+    );
+    
     if (
         isset( $_POST['plot31a_assignment_section'] ) &&
         is_string( $_POST['plot31a_assignment_section'] )
@@ -630,4 +657,340 @@ function plot31a_assignment_validation_notice() {
         </div>',
         esc_html( $error )
     );
+}
+/**
+ * Define events that can end an entire assignment.
+ */
+function plot31a_assignment_end_types() {
+
+    return array(
+        'cleared',
+        'moved',
+        'transplanted',
+        'given_away',
+        'loss',
+    );
+}
+
+/**
+ * Validate an ending event.
+ *
+ * A blank ending event is allowed.
+ */
+function plot31a_assignment_validate_end(
+    $end_id,
+    $start_event,
+    $start_id
+) {
+
+    if ( 0 === $end_id ) {
+        return null;
+    }
+
+    if (
+        $end_id === $start_id ||
+        'plot31a_event' !== get_post_type( $end_id ) ||
+        'publish' !== get_post_status( $end_id )
+    ) {
+        return new WP_Error(
+            'invalid_end_event',
+            'Select a valid ending event.'
+        );
+    }
+
+    $end = plot31a_event_data( $end_id );
+
+    if ( is_wp_error( $end ) ) {
+        return $end;
+    }
+
+    if (
+        ! in_array(
+            $end['type'],
+            plot31a_assignment_end_types(),
+            true
+        ) ||
+        $end['batch_id'] !== $start_event['batch_id'] ||
+        $end['from_id'] !== $start_event['to_id']
+    ) {
+        return new WP_Error(
+            'end_event_mismatch',
+            'The ending event must relate to the same batch and location.'
+        );
+    }
+
+    if (
+        in_array(
+            $end['type'],
+            array( 'moved', 'transplanted' ),
+            true
+        ) &&
+        $end['from_id'] === $end['to_id']
+    ) {
+        return new WP_Error(
+            'not_leaving_location',
+            'This event does not leave the growing location.'
+        );
+    }
+
+    if (
+        'actual' === $end['state'] &&
+        'actual' !== $start_event['state']
+    ) {
+        return new WP_Error(
+            'invalid_end_state',
+            'An actual ending event requires an actual starting event.'
+        );
+    }
+
+    // Compare dates at their common known precision.
+    if (
+        'cancelled' !== $end['state'] &&
+        '' !== $start_event['date'] &&
+        '' !== $end['date']
+    ) {
+
+        $length = min(
+            strlen( $start_event['date'] ),
+            strlen( $end['date'] )
+        );
+
+        if ( strcmp(
+            substr( $end['date'], 0, $length ),
+            substr( $start_event['date'], 0, $length )
+        ) < 0 ) {
+
+            return new WP_Error(
+                'end_before_start',
+                'The ending event cannot precede the starting event.'
+            );
+        }
+    }
+
+    return $end;
+}
+
+/**
+ * Validate both assignment relationships.
+ */
+function plot31a_assignment_validate_relationships(
+    $start_id,
+    $post_id,
+    $submitted = false
+) {
+
+    $start = plot31a_assignment_validate_start(
+        $start_id,
+        $post_id
+    );
+
+    if ( is_wp_error( $start ) ) {
+        return $start;
+    }
+
+    $end_id = absint(
+        get_post_meta(
+            $post_id,
+            '_plot31a_assignment_end_event_id',
+            true
+        )
+    );
+
+    if (
+        $submitted &&
+        isset( $_POST['plot31a_assignment_end_event'] )
+    ) {
+
+        $value = $_POST['plot31a_assignment_end_event'];
+
+        if (
+            ! is_string( $value ) ||
+            ! ctype_digit( $value )
+        ) {
+            return new WP_Error(
+                'invalid_end_selection',
+                'Invalid ending event selection.'
+            );
+        }
+
+        $end_id = absint( $value );
+    }
+
+    $end = plot31a_assignment_validate_end(
+        $end_id,
+        $start,
+        $start_id
+    );
+
+    if ( is_wp_error( $end ) ) {
+        return $end;
+    }
+
+    return array(
+        'start'  => $start,
+        'end_id' => $end_id,
+        'end'    => $end,
+    );
+}
+
+/**
+ * Register the Ending Event meta box.
+ */
+add_action(
+    'add_meta_boxes_plot31a_assignment',
+    'plot31a_add_assignment_ending_box'
+);
+
+function plot31a_add_assignment_ending_box() {
+
+    add_meta_box(
+        'plot31a_assignment_ending',
+        'Ending Event',
+        'plot31a_render_assignment_ending_box',
+        'plot31a_assignment',
+        'normal',
+        'default'
+    );
+}
+
+/**
+ * Display eligible ending events.
+ */
+function plot31a_render_assignment_ending_box( $post ) {
+
+    $start_id = absint(
+        get_post_meta(
+            $post->ID,
+            '_plot31a_assignment_start_event_id',
+            true
+        )
+    );
+
+    $start = plot31a_assignment_validate_start(
+        $start_id,
+        $post->ID
+    );
+
+    if ( is_wp_error( $start ) ) {
+
+        echo '<p>Save a valid starting event first.</p>';
+
+        return;
+    }
+
+    $end_id = absint(
+        get_post_meta(
+            $post->ID,
+            '_plot31a_assignment_end_event_id',
+            true
+        )
+    );
+
+    $events = get_posts( array(
+        'post_type'      => 'plot31a_event',
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+        'orderby'        => 'title',
+        'order'          => 'ASC',
+        'meta_query'     => array(
+            'relation' => 'AND',
+            array(
+                'key'   => '_plot31a_event_batch_id',
+                'value' => $start['batch_id'],
+            ),
+            array(
+                'key'   => '_plot31a_event_from_id',
+                'value' => $start['to_id'],
+            ),
+            array(
+                'key'     => '_plot31a_event_type',
+                'value'   => plot31a_assignment_end_types(),
+                'compare' => 'IN',
+            ),
+        ),
+    ) );
+
+    ?>
+
+    <p>
+        <label for="plot31a_assignment_end_event">
+            <strong>Event ending this entire assignment</strong>
+        </label>
+    </p>
+
+    <select name="plot31a_assignment_end_event"
+            id="plot31a_assignment_end_event"
+            class="widefat">
+
+        <option value="0">No ending event</option>
+
+        <?php foreach ( $events as $event ) :
+
+            $end = plot31a_assignment_validate_end(
+                $event->ID,
+                $start,
+                $start_id
+            );
+
+            if ( is_wp_error( $end ) ) {
+                continue;
+            }
+
+            $label = implode(
+                ' | ',
+                array(
+                    plot31a_event_display_date( $end['date'] )
+                        ?: 'Unknown date',
+                    $event->post_title,
+                    ucfirst( $end['state'] ),
+                )
+            );
+
+            ?>
+
+            <option value="<?php echo esc_attr( $event->ID ); ?>"
+                <?php selected( $end_id, $event->ID ); ?>>
+
+                <?php echo esc_html( $label ); ?>
+
+            </option>
+
+        <?php endforeach; ?>
+
+    </select>
+
+    <p class="description">
+        Only select an ending event when it applies
+        to the entire assignment. Partial movements
+        or losses must not close the assignment.
+        A planned ending event does not complete
+        an active assignment.
+    </p>
+
+    <?php if ( $end_id ) :
+
+        $end = plot31a_assignment_validate_end(
+            $end_id,
+            $start,
+            $start_id
+        );
+
+        if ( is_wp_error( $end ) ) {
+
+            printf(
+                '<p style="color:#b32d2e;">%s</p>',
+                esc_html( $end->get_error_message() )
+            );
+
+        } else {
+
+            echo '<p><strong>Recorded end date:</strong> ' .
+                esc_html(
+                    plot31a_event_display_date( $end['date'] )
+                        ?: 'Unknown'
+                ) .
+                '</p>';
+        }
+
+    endif;
 }
