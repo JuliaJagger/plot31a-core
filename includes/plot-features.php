@@ -9,23 +9,36 @@ defined( 'ABSPATH' ) || exit;
  * Feature types and editable fields.
  */
 function plot31a_feature_fields() {
+
+    $feature_types = array(
+        'raised_bed' => 'Raised bed',
+        'ground_bed' => 'Ground bed',
+        'polytunnel' => 'Polytunnel',
+        'greenhouse' => 'Greenhouse',
+        'compost_bin' => 'Compost bin',
+        'container' => 'Container',
+        'shed' => 'Shed',
+        'water_storage' => 'Water storage',
+        'home' => 'Home growing location',
+        'other' => 'Other',
+    );
+
     return array(
+
         'feature_type' => array(
-            'label' => 'Feature type',
-            'options' => array(
-                'raised_bed' => 'Raised bed',
-                'ground_bed' => 'Ground bed',
-                'polytunnel' => 'Polytunnel',
-                'greenhouse' => 'Greenhouse',
-                'compost_bin' => 'Compost bin',
-                'container' => 'Container',
-                'shed' => 'Shed',
-                'water_storage' => 'Water storage',
-                'home' => 'Home growing location',
-                'other' => 'Other',
-            ),
+            'label' => 'Current feature type',
+            'options' => $feature_types,
             'default' => 'other',
         ),
+
+        'intended_feature_type' => array(
+            'label' => 'Intended feature type',
+            'options' => array(
+                '' => 'Not specified',
+            ) + $feature_types,
+            'default' => '',
+        ),
+
         'construction_status' => array(
             'label' => 'Construction status',
             'options' => array(
@@ -41,6 +54,7 @@ function plot31a_feature_fields() {
             ),
             'default' => 'unknown',
         ),
+
         'physical_condition' => array(
             'label' => 'Physical condition',
             'options' => array(
@@ -53,21 +67,25 @@ function plot31a_feature_fields() {
             ),
             'default' => 'unknown',
         ),
+
         'length_inches' => array(
             'label' => 'Length (inches)',
             'type' => 'number',
             'default' => '',
         ),
+
         'width_inches' => array(
             'label' => 'Width (inches)',
             'type' => 'number',
             'default' => '',
         ),
+
         'completion_date' => array(
             'label' => 'Construction completion date',
             'type' => 'date',
             'default' => '',
         ),
+
     );
 }
 
@@ -201,7 +219,19 @@ function plot31a_render_feature_metabox( $post ) {
 
         echo '</td></tr>';
     }
-
+    echo '<tr><th scope="row">Upgrade status</th><td>';
+    
+    echo '<strong>' .
+        esc_html(
+            plot31a_feature_upgrade_label( $post->ID )
+        ) .
+        '</strong>';
+    
+    echo '<p class="description">
+        Calculated from the saved current and intended feature types.
+    </p>';
+    
+    echo '</td></tr>';
     echo '</table>';
 }
 
@@ -279,10 +309,13 @@ add_filter(
 );
 
 function plot31a_feature_columns( $columns ) {
+
     return array(
         'cb' => $columns['cb'],
         'title' => 'Feature',
-        'feature_type' => 'Type',
+        'feature_type' => 'Current type',
+        'intended_feature_type' => 'Intended type',
+        'upgrade' => 'Upgrade',
         'construction_status' => 'Construction',
         'physical_condition' => 'Condition',
         'dimensions' => 'Dimensions',
@@ -316,6 +349,12 @@ function plot31a_feature_column_content( $column, $post_id ) {
             ?? 'Unknown'
         );
 
+    } elseif ( 'upgrade' === $column ) {
+    
+        echo esc_html(
+            plot31a_feature_upgrade_label( $post_id )
+        );
+    
     } elseif ( 'dimensions' === $column ) {
 
         $length = get_post_meta(
@@ -336,4 +375,50 @@ function plot31a_feature_column_content( $column, $post_id ) {
             echo '—';
         }
     }
+}
+/**
+ * Calculate the relationship between the current
+ * and intended feature types.
+ */
+function plot31a_feature_upgrade_status( $post_id ) {
+
+    $current = get_post_meta(
+        $post_id,
+        '_plot31a_feature_type',
+        true
+    );
+
+    $intended = get_post_meta(
+        $post_id,
+        '_plot31a_intended_feature_type',
+        true
+    );
+
+    if ( '' === $intended ) {
+        return 'not_specified';
+    }
+
+    if ( $current === $intended ) {
+        return 'matches';
+    }
+
+    return 'upgrade_planned';
+}
+
+/**
+ * Return the human-readable upgrade status.
+ */
+function plot31a_feature_upgrade_label( $post_id ) {
+
+    $labels = array(
+        'not_specified'   => 'Not specified',
+        'matches'         => 'Matches intended type',
+        'upgrade_planned' => 'Upgrade planned',
+    );
+
+    $status = plot31a_feature_upgrade_status(
+        $post_id
+    );
+
+    return $labels[ $status ] ?? 'Unknown';
 }
