@@ -166,7 +166,7 @@ function plot31a_map_views() {
 function plot31a_map_view_legend( $view ) {
 
     if ( 'development' === $view ) {
-
+    
         return array(
             'matches' => array(
                 'label' => 'Matches intended type',
@@ -175,6 +175,10 @@ function plot31a_map_view_legend( $view ) {
             'upgrade_planned' => array(
                 'label' => 'Upgrade planned',
                 'colour' => '#e8b964',
+            ),
+            'planned' => array(
+                'label' => 'Planned - not started',
+                'colour' => '#a9c4d6',
             ),
             'not_specified' => array(
                 'label' => 'Intended type not specified',
@@ -445,23 +449,29 @@ function plot31a_map_feature_summary(
     );
 
     if ( 'development' === $view ) {
-
-        if ( '' === $intended_type ) {
-
+    
+        if ( 'planned' === $status ) {
+    
+            $summary['status'] = 'planned';
+    
+            $summary['short'] = 'Planned';
+    
+        } elseif ( '' === $intended_type ) {
+    
             $summary['status'] = 'not_specified';
-
+    
         } elseif ( $current_type === $intended_type ) {
-
+    
             $summary['status'] = 'matches';
-
+    
             $summary['short'] = $current_label;
-
+    
         } else {
-
+    
             $summary['status'] = 'upgrade_planned';
-
+    
             $summary['short'] = 'Upgrade';
-
+    
             $summary['details'] .= ' | Upgrade planned';
         }
     }
