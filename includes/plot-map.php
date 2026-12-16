@@ -149,6 +149,355 @@ function plot31a_map_colours() {
 }
 
 /**
+ * Available map views.
+ */
+function plot31a_map_views() {
+
+    return array(
+        'construction' => 'Construction',
+        'development'  => 'Development',
+        'growing'      => 'Growing',
+    );
+}
+
+/**
+ * Colours and labels for each map view.
+ */
+function plot31a_map_view_legend( $view ) {
+
+    if ( 'development' === $view ) {
+
+        return array(
+            'matches' => array(
+                'label' => 'Matches intended type',
+                'colour' => '#a8c49a',
+            ),
+            'upgrade_planned' => array(
+                'label' => 'Upgrade planned',
+                'colour' => '#e8b964',
+            ),
+            'not_specified' => array(
+                'label' => 'Intended type not specified',
+                'colour' => '#f3f1e9',
+            ),
+        );
+    }
+
+    if ( 'growing' === $view ) {
+
+        return array(
+            'active' => array(
+                'label' => 'Currently growing',
+                'colour' => '#88ad72',
+            ),
+            'planned' => array(
+                'label' => 'Future planting planned',
+                'colour' => '#e5d4ae',
+            ),
+            'none' => array(
+                'label' => 'No active or planned crops recorded',
+                'colour' => '#f3f1e9',
+            ),
+            'review' => array(
+                'label' => 'Assignments require review',
+                'colour' => '#d8c5e6',
+            ),
+            'not_applicable' => array(
+                'label' => 'Not a growing location',
+                'colour' => '#eeeeee',
+            ),
+        );
+    }
+
+    $fields = plot31a_feature_fields();
+    $legend = array();
+
+    foreach ( plot31a_map_colours() as $status => $colour ) {
+
+        $legend[ $status ] = array(
+            'label' =>
+                $fields['construction_status']['options'][$status]
+                ?? $status,
+            'colour' => $colour,
+        );
+    }
+
+    return $legend;
+}
+
+/**
+ * Retrieve growing information for the map.
+ */
+function plot31a_map_growing_summary( $feature_id ) {
+
+    $type = get_post_meta(
+        $feature_id,
+        '_plot31a_feature_type',
+        true
+    );
+
+    $growing_types = array(
+        'raised_bed',
+        'ground_bed',
+        'polytunnel',
+        'greenhouse',
+        'container',
+        'home',
+        'other',
+    );
+
+    $summary = array(
+        'status'  => 'not_applicable',
+        'short'   => '',
+        'details' => 'Not a growing location',
+    );
+
+    if ( ! in_array( $type, $growing_types, true ) ) {
+        return $summary;
+    }
+
+    $active = array();
+    $planned = array();
+    $active_crops = array();
+    $planned_crops = array();
+    $review = 0;
+
+    $assignments = plot31a_get_location_assignments(
+        $feature_id
+    );
+
+    foreach ( $assignments as $assignment ) {
+
+        $details = plot31a_assignment_get_details(
+            $assignment->ID
+        );
+
+        if ( is_wp_error( $details ) ) {
+            $review++;
+            continue;
+        }
+
+        $status = $details['status'];
+
+        if ( ! in_array(
+            $status,
+            array( 'active', 'planned' ),
+            true
+        ) ) {
+            continue;
+        }
+
+        $batch_id = $details['batch_id'];
+
+        $crop_id = absint(
+            get_post_meta(
+                $batch_id,
+                '_plot31a_batch_crop_id',
+                true
+            )
+        );
+
+        $variety_id = absint(
+            get_post_meta(
+                $batch_id,
+                '_plot31a_batch_variety_id',
+                true
+            )
+        );
+
+        $crop = $crop_id
+            ? get_the_title( $crop_id )
+            : '';
+
+        $crop = $crop ?: 'Unknown crop';
+
+        $variety = $variety_id
+            ? get_the_title( $variety_id )
+            : '';
+
+        $label = $crop;
+
+        if ( $variety ) {
+            $label .= ' (' . $variety . ')';
+        }
+
+        if ( 'active' === $status ) {
+            $active[] = $label;
+            $active_crops[] = $crop;
+        } else {
+            $planned[] = $label;
+            $planned_crops[] = $crop;
+        }
+    }
+
+    $active = array_unique( $active );
+    $planned = array_unique( $planned );
+
+    $active_crops = array_unique( $active_crops );
+    $planned_crops = array_unique( $planned_crops );
+
+    $summary['status'] = 'none';
+
+    if ( ! empty( $active ) ) {
+
+        $summary['status'] = 'active';
+
+        $summary['short'] = count( $active_crops ) > 1
+            ? count( $active_crops ) . ' crops'
+            : reset( $active_crops );
+
+    } elseif ( ! empty( $planned ) ) {
+
+        $summary['status'] = 'planned';
+
+        $summary['short'] = count( $planned_crops ) > 1
+            ? count( $planned_crops ) . ' crops'
+            : reset( $planned_crops );
+    }
+
+    $summary['details'] =
+        'Currently growing: ' .
+        ( $active ? implode( ', ', $active ) : 'None recorded' ) .
+        ' | Future planting: ' .
+        ( $planned ? implode( ', ', $planned ) : 'None recorded' );
+
+    if ( $review > 0 ) {
+
+        $summary['status'] = 'review';
+        $summary['short'] = 'Review';
+
+        $summary['details'] .=
+            ' | Assignments requiring review: ' . $review;
+    }
+
+    return $summary;
+}
+
+/**
+ * Retrieve information about an individual map feature.
+ */
+function plot31a_map_feature_summary(
+    $feature,
+    $view,
+    $fields,
+    $covers
+) {
+
+    $id = $feature->ID;
+
+    $status = get_post_meta(
+        $id,
+        '_plot31a_construction_status',
+        true
+    );
+
+    $condition = get_post_meta(
+        $id,
+        '_plot31a_physical_condition',
+        true
+    );
+
+    $current_type = get_post_meta(
+        $id,
+        '_plot31a_feature_type',
+        true
+    );
+
+    $intended_type = get_post_meta(
+        $id,
+        '_plot31a_intended_feature_type',
+        true
+    );
+
+    $types = $fields['feature_type']['options'];
+
+    $current_label = $types[$current_type] ?? 'Unknown';
+
+    $intended_label = $types[$intended_type]
+        ?? 'Not specified';
+
+    $status_label =
+        $fields['construction_status']['options'][$status]
+        ?? 'Unknown';
+
+    $condition_label =
+        $fields['physical_condition']['options'][$condition]
+        ?? 'Unknown';
+
+    $summary = array(
+        'status' => $status ?: 'unknown',
+        'short'  => '',
+        'details' =>
+            'Construction: ' . $status_label .
+            ' | Condition: ' . $condition_label .
+            ' | Current type: ' . $current_label .
+            ' | Intended type: ' . $intended_label,
+        'type' => $current_type,
+        'repair' => in_array(
+            $condition,
+            array(
+                'needs_repair',
+                'under_repair',
+                'unusable'
+            ),
+            true
+        ),
+    );
+
+    if ( 'development' === $view ) {
+
+        if ( '' === $intended_type ) {
+
+            $summary['status'] = 'not_specified';
+
+        } elseif ( $current_type === $intended_type ) {
+
+            $summary['status'] = 'matches';
+
+            $summary['short'] = $current_label;
+
+        } else {
+
+            $summary['status'] = 'upgrade_planned';
+
+            $summary['short'] = 'Upgrade';
+
+            $summary['details'] .= ' | Upgrade planned';
+        }
+    }
+
+    if ( 'growing' === $view ) {
+
+        $growing = plot31a_map_growing_summary( $id );
+
+        $summary['status'] = $growing['status'];
+
+        $summary['short'] = $growing['short'];
+
+        $summary['details'] .= ' | ' . $growing['details'];
+    }
+
+    if ( isset( $covers[$id] ) ) {
+
+        $material = get_post_meta(
+            $covers[$id]->ID,
+            '_plot31a_equipment_material',
+            true
+        );
+
+        $equipment_fields = plot31a_equipment_fields();
+
+        $summary['details'] .= ', Cover: ' .
+            (
+                $equipment_fields['material']['options'][$material]
+                ?? 'Unknown'
+            );
+    }
+
+    return $summary;
+}
+
+/**
  * Render the administrator's map.
  */
 function plot31a_render_map_page() {
@@ -157,126 +506,198 @@ function plot31a_render_map_page() {
         wp_die( 'Access denied.' );
     }
 
+    $views = plot31a_map_views();
+
+    $view = (
+        isset( $_GET['plot31a_view'] ) &&
+        is_string( $_GET['plot31a_view'] )
+    )
+        ? sanitize_key( wp_unslash( $_GET['plot31a_view'] ) )
+        : 'construction';
+
+    if ( ! isset( $views[$view] ) ) {
+        $view = 'construction';
+    }
+
     $features = plot31a_map_get_features();
-    $colours = plot31a_map_colours();
     $fields = plot31a_feature_fields();
-    $unpositioned = array();
     $covers = plot31a_equipment_current_covers();
+    $legend = plot31a_map_view_legend( $view );
+
+    $mapped = array();
+    $unpositioned = array();
+    $off_plot = array();
+
+    foreach ( $features as $feature ) {
+
+        $summary = plot31a_map_feature_summary(
+            $feature,
+            $view,
+            $fields,
+            $covers
+        );
+
+        $item = array(
+            'feature' => $feature,
+            'summary' => $summary,
+        );
+
+        if ( 'home' === $summary['type'] ) {
+            $off_plot[] = $item;
+            continue;
+        }
+
+        $rect = get_post_meta(
+            $feature->ID,
+            '_plot31a_map_rect',
+            true
+        );
+
+        if ( ! is_array( $rect ) || count( $rect ) !== 4 ) {
+            $unpositioned[] = $item;
+            continue;
+        }
+
+        $item['rect'] = array_map(
+            'absint',
+            array_values( $rect )
+        );
+
+        $mapped[] = $item;
+    }
+
+    $descriptions = array(
+        'construction' =>
+            'Construction progress, physical condition and covers.',
+        'development' =>
+            'Current feature types compared with intended feature types.',
+        'growing' =>
+            'Current crops and future planting, based on growing assignments.',
+    );
 
     ?>
+
     <div class="wrap">
+
         <h1>Plot31a - Plot Map</h1>
 
+        <h2 class="nav-tab-wrapper">
+
+            <?php foreach ( $views as $key => $label ) : ?>
+
+                <a href="<?php echo esc_url(
+                    add_query_arg(
+                        array(
+                            'page' => 'plot31a-map',
+                            'plot31a_view' => $key
+                        ),
+                        admin_url( 'admin.php' )
+                    )
+                ); ?>"
+                   class="nav-tab<?php
+                       echo $view === $key
+                           ? ' nav-tab-active'
+                           : '';
+                   ?>"
+                   <?php if ( $view === $key ) : ?>
+                       aria-current="page"
+                   <?php endif; ?>>
+
+                    <?php echo esc_html( $label ); ?>
+
+                </a>
+
+            <?php endforeach; ?>
+
+        </h2>
+
         <p>
+            <?php echo esc_html( $descriptions[$view] ); ?>
             Click a feature to edit its record.
-            Colours reflect construction status.
         </p>
 
-        <form method="post"
-              action="<?php echo esc_url(
-                  admin_url( 'admin-post.php' )
-              ); ?>">
+        <?php if ( 'construction' === $view ) : ?>
 
-            <input type="hidden" name="action"
-                   value="plot31a_setup_map">
+            <form method="post"
+                  action="<?php echo esc_url(
+                      admin_url( 'admin-post.php' )
+                  ); ?>">
 
-            <?php wp_nonce_field( 'plot31a_setup_map' ); ?>
+                <input type="hidden" name="action"
+                       value="plot31a_setup_map">
 
-            <?php submit_button(
-                'Set initial map positions',
-                'secondary'
-            ); ?>
-        </form>
+                <?php wp_nonce_field( 'plot31a_setup_map' ); ?>
+
+                <?php submit_button(
+                    'Set initial map positions',
+                    'secondary'
+                ); ?>
+
+            </form>
+
+        <?php endif; ?>
 
         <div style="max-width:1100px; background:#fff;
                     padding:16px; border:1px solid #ddd;">
 
             <svg viewBox="0 0 750 220"
                  xmlns="http://www.w3.org/2000/svg"
-                 aria-label="Interactive allotment plan"
+                 aria-label="<?php echo esc_attr(
+                     $views[$view] . ' allotment map'
+                 ); ?>"
                  style="width:100%; height:auto;">
 
                 <rect x="0" y="0" width="750" height="220"
                       fill="#afd38c" stroke="#6c8252"/>
 
                 <!-- Existing structures for orientation. -->
+
                 <rect x="0" y="103" width="53" height="30"
                       fill="#b2cedb" stroke="#637c89"/>
 
-                <text x="26.5" y="120" text-anchor="middle"
+                <text x="26.5" y="120"
+                      text-anchor="middle"
                       font-size="9">Water butt</text>
 
                 <rect x="0" y="133" width="53" height="86"
                       fill="#c7af94" stroke="#806548"/>
 
-                <text x="26.5" y="177" text-anchor="middle"
+                <text x="26.5" y="177"
+                      text-anchor="middle"
                       font-size="12">Shed</text>
 
-                <?php foreach ( $features as $feature ) :
+                <?php foreach ( $mapped as $item ) :
 
-                    $rect = get_post_meta(
-                        $feature->ID,
-                        '_plot31a_map_rect',
-                        true
-                    );
-
-                    if ( ! is_array( $rect ) ||
-                         count( $rect ) !== 4 ) {
-                        $unpositioned[] = $feature;
-                        continue;
-                    }
+                    $feature = $item['feature'];
+                    $summary = $item['summary'];
 
                     list( $x, $y, $width, $height ) =
-                        array_map( 'absint', array_values( $rect ) );
+                        $item['rect'];
 
-                    $status = get_post_meta(
-                        $feature->ID,
-                        '_plot31a_construction_status',
-                        true
-                    );
+                    $fill =
+                        $legend[$summary['status']]['colour']
+                        ?? '#f3f1e9';
 
-                    $condition = get_post_meta(
-                        $feature->ID,
-                        '_plot31a_physical_condition',
-                        true
-                    );
-
-                    $fill = $colours[ $status ]
-                        ?? $colours['unknown'];
-
-                    $repair = in_array(
-                        $condition,
-                        array( 'needs_repair', 'under_repair', 'unusable' ),
-                        true
-                    );
-
-                    $stroke = $repair ? '#c67b20' : '#65705b';
-
-                    $status_label =
-                        $fields['construction_status']['options'][$status]
-                        ?? 'Unknown';
-
-                    $condition_label =
-                        $fields['physical_condition']['options'][$condition]
-                        ?? 'Unknown';
+                    $stroke = $summary['repair']
+                        ? '#c67b20'
+                        : '#65705b';
 
                     $accessible_label =
                         $feature->post_title . ': ' .
-                        $status_label . ', ' . $condition_label;
-if ( isset( $covers[ $feature->ID ] ) ) {
+                        $summary['details'];
 
-    $cover_material = get_post_meta(
-        $covers[ $feature->ID ]->ID,
-        '_plot31a_equipment_material',
-        true
-    );
+                    $short = wp_html_excerpt(
+                        $summary['short'],
+                        max( 4, floor( $width / 5 ) ),
+                        '…'
+                    );
 
-    $equipment_fields = plot31a_equipment_fields();
+                    $show_secondary =
+                        '' !== $short && $height >= 28;
 
-    $accessible_label .= ', Cover: ' .
-        ( $equipment_fields['material']['options'][ $cover_material ]
-            ?? 'Unknown' );
-}
+                    $centre_x = $x + $width / 2;
+                    $centre_y = $y + $height / 2;
+
                     ?>
 
                     <a href="<?php echo esc_url(
@@ -297,51 +718,84 @@ if ( isset( $covers[ $feature->ID ] ) ) {
                             height="<?php echo esc_attr( $height ); ?>"
                             fill="<?php echo esc_attr( $fill ); ?>"
                             stroke="<?php echo esc_attr( $stroke ); ?>"
-                            stroke-width="<?php echo $repair ? '3' : '1'; ?>"
+                            stroke-width="<?php
+                                echo $summary['repair'] ? '3' : '1';
+                            ?>"
                             rx="3"/>
-<?php
-if ( isset( $covers[ $feature->ID ] ) ) {
 
-    plot31a_render_cover_overlay(
-        $covers[ $feature->ID ],
-        $x,
-        $y,
-        $width,
-        $height
-    );
-}
-?>
+                        <?php
+
+                        if (
+                            'construction' === $view &&
+                            isset( $covers[$feature->ID] )
+                        ) {
+
+                            plot31a_render_cover_overlay(
+                                $covers[$feature->ID],
+                                $x,
+                                $y,
+                                $width,
+                                $height
+                            );
+                        }
+
+                        ?>
+
                         <text
-                            x="<?php echo esc_attr( $x + $width / 2 ); ?>"
-                            y="<?php echo esc_attr( $y + $height / 2 + 3 ); ?>"
+                            x="<?php echo esc_attr( $centre_x ); ?>"
+                            y="<?php echo esc_attr(
+                                $centre_y +
+                                ( $show_secondary ? -2 : 3 )
+                            ); ?>"
                             text-anchor="middle"
-                            font-size="<?php echo $width < 50 ? '8' : '11'; ?>"
+                            font-size="<?php
+                                echo $width < 50 ? '8' : '11';
+                            ?>"
                             fill="#263124">
 
-                            <?php echo esc_html( $feature->post_title ); ?>
+                            <?php echo esc_html(
+                                $feature->post_title
+                            ); ?>
 
                         </text>
+
+                        <?php if ( $show_secondary ) : ?>
+
+                            <text
+                                x="<?php echo esc_attr( $centre_x ); ?>"
+                                y="<?php echo esc_attr( $centre_y + 10 ); ?>"
+                                text-anchor="middle"
+                                font-size="<?php
+                                    echo $width < 50 ? '7' : '9';
+                                ?>"
+                                fill="#263124">
+
+                                <?php echo esc_html( $short ); ?>
+
+                            </text>
+
+                        <?php endif; ?>
 
                     </a>
 
                 <?php endforeach; ?>
 
             </svg>
+
         </div>
 
-        <h2>Construction status</h2>
+        <h2><?php echo esc_html( $views[$view] ); ?> legend</h2>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
 
-            <?php foreach ( $colours as $status => $colour ) : ?>
+            <?php foreach ( $legend as $entry ) : ?>
 
                 <span style="padding:6px 12px; border:1px solid #aaa;
-                    background:<?php echo esc_attr( $colour ); ?>;">
+                    background:<?php echo esc_attr(
+                        $entry['colour']
+                    ); ?>;">
 
-                    <?php echo esc_html(
-                        $fields['construction_status']['options'][$status]
-                        ?? $status
-                    ); ?>
+                    <?php echo esc_html( $entry['label'] ); ?>
 
                 </span>
 
@@ -353,53 +807,76 @@ if ( isset( $covers[ $feature->ID ] ) ) {
 
         </div>
 
-        <?php if ( ! empty( $unpositioned ) ) : ?>
+        <?php
 
-            <h2>Unpositioned features</h2>
+        $groups = array(
+            'Feature details' => $mapped,
+            'Unpositioned features' => $unpositioned,
+            'Off-plot growing locations' => $off_plot,
+        );
 
-            <ul>
-                <?php foreach ( $unpositioned as $feature ) : ?>
-                    <li>
-                        <a href="<?php echo esc_url(
-                            get_edit_post_link( $feature->ID )
-                        ); ?>">
-                            <?php echo esc_html(
-                                $feature->post_title
-                            ); ?>
-                        </a>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
+        foreach ( $groups as $heading => $items ) :
 
-        <?php endif; ?>
+            if ( empty( $items ) ) {
+                continue;
+            }
 
-        <h2>Feature details</h2>
+            ?>
 
-        <ul>
-            <?php foreach ( $features as $feature ) : ?>
-                <li>
-                    <a href="<?php echo esc_url(
-                        get_edit_post_link( $feature->ID )
-                    ); ?>">
-                        <?php echo esc_html( $feature->post_title ); ?>
-                    </a>
-                    —
-                    <?php
-                    $status = get_post_meta(
-                        $feature->ID,
-                        '_plot31a_construction_status',
-                        true
-                    );
+            <h2><?php echo esc_html( $heading ); ?></h2>
 
-                    echo esc_html(
-                        $fields['construction_status']['options'][$status]
-                        ?? 'Unknown'
-                    );
-                    ?>
-                </li>
-            <?php endforeach; ?>
-        </ul>
+            <table class="widefat striped">
+
+                <thead>
+                    <tr>
+                        <th scope="col" style="width:18%;">
+                            Feature
+                        </th>
+                        <th scope="col">Details</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    <?php foreach ( $items as $item ) : ?>
+
+                        <tr>
+
+                            <td>
+
+                                <a href="<?php echo esc_url(
+                                    get_edit_post_link(
+                                        $item['feature']->ID
+                                    )
+                                ); ?>">
+
+                                    <?php echo esc_html(
+                                        $item['feature']->post_title
+                                    ); ?>
+
+                                </a>
+
+                            </td>
+
+                            <td>
+
+                                <?php echo esc_html(
+                                    $item['summary']['details']
+                                ); ?>
+
+                            </td>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                </tbody>
+
+            </table>
+
+        <?php endforeach; ?>
 
     </div>
+
     <?php
 }
