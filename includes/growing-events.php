@@ -278,15 +278,19 @@ function plot31a_render_event_meta_box( $post ) {
     </select>
 
     <p><strong>Event date</strong></p>
-
+    
     <input type="text"
            name="plot31a_event[date]"
            aria-label="Event date"
-           placeholder="YYYY-MM-DD"
-           value="<?php echo esc_attr( $get( 'date' ) ); ?>">
-
+           placeholder="DD/MM/YYYY"
+           value="<?php echo esc_attr(
+               plot31a_event_display_date(
+                   $get( 'date' )
+               )
+           ); ?>">
+    
     <p class="description">
-        Enter YYYY-MM-DD, YYYY-MM or YYYY.
+        Enter DD/MM/YYYY, MM/YYYY or YYYY.
         Leave blank if unknown.
     </p>
 
@@ -785,5 +789,25 @@ function plot31a_event_validation_notice() {
             <p>%s Event details have not been saved.</p>
         </div>',
         esc_html( $error )
+    );
+}
+/**
+ * Convert a stored date into UK display format.
+ */
+function plot31a_event_display_date( $date ) {
+
+    if ( '' === $date ) {
+        return '';
+    }
+
+    if ( ! plot31a_event_valid_date( $date ) ) {
+        return $date;
+    }
+
+    return implode(
+        '/',
+        array_reverse(
+            explode( '-', $date )
+        )
     );
 }
