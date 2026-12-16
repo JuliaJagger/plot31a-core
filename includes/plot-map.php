@@ -882,7 +882,7 @@ function plot31a_render_map_page() {
 
         <p>
             <?php echo esc_html( $descriptions[$view] ); ?>
-            Click a feature to edit its record.
+            Click a feature to edit its overview.
         </p>
 
         <?php if ( 'construction' === $view ) : ?>
@@ -942,7 +942,7 @@ function plot31a_render_map_page() {
                     ?>
 
                     <a href="<?php echo esc_url(
-                        get_edit_post_link( $feature->ID )
+                        plot31a_feature_overview_url( $feature->ID )
                     ); ?>"
                        aria-label="<?php echo esc_attr(
                            $accessible_label
@@ -1064,7 +1064,7 @@ function plot31a_render_map_page() {
                             <td>
 
                                 <a href="<?php echo esc_url(
-                                    get_edit_post_link(
+                                    plot31a_feature_overview_url(
                                         $item['feature']->ID
                                     )
                                 ); ?>">
