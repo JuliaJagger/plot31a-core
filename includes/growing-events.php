@@ -202,6 +202,33 @@ function plot31a_render_event_meta_box( $post ) {
     ) );
 
     $locations = plot31a_event_locations();
+    /**
+     * Preselect the batch when opening a new event
+     * directly from a growing batch record.
+     */
+    $selected_batch_id = absint(
+        $get( 'batch_id' )
+    );
+    
+    if (
+        'auto-draft' === $post->post_status &&
+        ! $selected_batch_id &&
+        isset( $_GET['plot31a_batch_id'] ) &&
+        is_string( $_GET['plot31a_batch_id'] )
+    ) {
+    
+        $requested_batch = absint(
+            $_GET['plot31a_batch_id']
+        );
+    
+        if (
+            $requested_batch > 0 &&
+            'plot31a_batch' === get_post_type( $requested_batch ) &&
+            'publish' === get_post_status( $requested_batch )
+        ) {
+            $selected_batch_id = $requested_batch;
+        }
+    }
 
     ?>
 
@@ -217,7 +244,7 @@ function plot31a_render_event_meta_box( $post ) {
 
             <option value="<?php echo esc_attr( $batch->ID ); ?>"
                 <?php selected(
-                    $get( 'batch_id' ),
+                    $selected_batch_id,
                     $batch->ID
                 ); ?>>
 
@@ -855,4 +882,291 @@ function plot31a_event_date_to_storage( $date ) {
     return plot31a_event_valid_date( $date )
         ? $date
         : false;
+}
+/**
+ * Retrieve events belonging to a growing batch.
+ */
+function plot31a_batch_get_events( $batch_id ) {
+
+    $events = get_posts( array(
+        'post_type'      => 'plot31a_event',
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+        'meta_key'       => '_plot31a_event_batch_id',
+        'meta_value'     => absint( $batch_id ),
+    ) );
+
+    // Sort chronologically, with unknown dates last.
+    usort( $events, function ( $a, $b ) {
+
+        $date_a = get_post_meta(
+            $a->ID,
+            '_plot31a_event_date',
+            true
+        );
+
+        $date_b = get_post_meta(
+            $b->ID,
+            '_plot31a_event_date',
+            true
+        );
+
+        if ( $date_a === $date_b ) {
+            return $a->ID <=> $b->ID;
+        }
+
+        if ( '' === $date_a ) {
+            return 1;
+        }
+
+        if ( '' === $date_b ) {
+            return -1;
+        }
+
+        return strcmp( $date_a, $date_b );
+    } );
+
+    return $events;
+}
+
+/**
+ * Retrieve a location name for historical display.
+ */
+function plot31a_event_location_name( $location_id ) {
+
+    $location_id = absint( $location_id );
+
+    if ( ! $location_id ) {
+        return '';
+    }
+
+    $location = get_post( $location_id );
+
+    if (
+        ! $location ||
+        'plot31a_feature' !== $location->post_type
+    ) {
+        return 'Location unavailable';
+    }
+
+    return $location->post_title;
+}
+
+/**
+ * Register the Growing Batch Timeline meta box.
+ */
+add_action(
+    'add_meta_boxes_plot31a_batch',
+    'plot31a_add_batch_timeline'
+);
+
+function plot31a_add_batch_timeline() {
+
+    add_meta_box(
+        'plot31a_batch_timeline',
+        'Growing Batch Timeline',
+        'plot31a_render_batch_timeline',
+        'plot31a_batch',
+        'normal',
+        'default'
+    );
+}
+
+/**
+ * Display the timeline.
+ */
+function plot31a_render_batch_timeline( $post ) {
+
+    if ( 'publish' !== $post->post_status ) {
+
+        echo '<p>Publish this growing batch before adding events.</p>';
+
+        return;
+    }
+
+    $events = plot31a_batch_get_events( $post->ID );
+
+    $types = plot31a_event_types();
+
+    $units = plot31a_event_units();
+
+    $states = array(
+        'planned'   => 'Planned',
+        'actual'    => 'Actual',
+        'cancelled' => 'Cancelled',
+    );
+
+    $add_url = add_query_arg(
+        array(
+            'post_type'       => 'plot31a_event',
+            'plot31a_batch_id' => $post->ID,
+        ),
+        admin_url( 'post-new.php' )
+    );
+
+    ?>
+
+    <p>
+        <a href="<?php echo esc_url( $add_url ); ?>"
+           class="button button-primary">
+
+            Add growing event
+
+        </a>
+    </p>
+
+    <?php if ( empty( $events ) ) : ?>
+
+        <p>No growing events recorded for this batch.</p>
+
+    <?php else : ?>
+
+        <div style="overflow-x:auto;">
+
+            <table class="widefat striped">
+
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Event</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Location</th>
+                        <th scope="col">Quantity</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    <?php foreach ( $events as $event ) :
+
+                        $date = get_post_meta(
+                            $event->ID,
+                            '_plot31a_event_date',
+                            true
+                        );
+
+                        $type = get_post_meta(
+                            $event->ID,
+                            '_plot31a_event_type',
+                            true
+                        );
+
+                        $state = get_post_meta(
+                            $event->ID,
+                            '_plot31a_event_state',
+                            true
+                        );
+
+                        $quantity = get_post_meta(
+                            $event->ID,
+                            '_plot31a_event_quantity',
+                            true
+                        );
+
+                        $unit = get_post_meta(
+                            $event->ID,
+                            '_plot31a_event_unit',
+                            true
+                        );
+
+                        $from = plot31a_event_location_name(
+                            get_post_meta(
+                                $event->ID,
+                                '_plot31a_event_from_id',
+                                true
+                            )
+                        );
+
+                        $to = plot31a_event_location_name(
+                            get_post_meta(
+                                $event->ID,
+                                '_plot31a_event_to_id',
+                                true
+                            )
+                        );
+
+                        $location = implode(
+                            ' → ',
+                            array_filter( array( $from, $to ) )
+                        );
+
+                        $quantity_label = '' !== $quantity
+                            ? trim(
+                                $quantity . ' ' .
+                                ( $units[ $unit ] ?? '' )
+                            )
+                            : 'Unknown';
+
+                        ?>
+
+                        <tr>
+
+                            <td>
+                                <?php echo esc_html(
+                                    '' !== $date
+                                        ? plot31a_event_display_date( $date )
+                                        : 'Unknown'
+                                ); ?>
+                            </td>
+
+                            <td>
+
+                                <strong>
+                                    <a href="<?php echo esc_url(
+                                        get_edit_post_link( $event->ID )
+                                    ); ?>">
+
+                                        <?php echo esc_html(
+                                            $types[ $type ][0]
+                                            ?? 'Unknown event'
+                                        ); ?>
+
+                                    </a>
+                                </strong>
+
+                                <br>
+
+                                <small>
+                                    <?php echo esc_html(
+                                        $event->post_title
+                                    ); ?>
+                                </small>
+
+                            </td>
+
+                            <td>
+                                <?php echo esc_html(
+                                    $states[ $state ] ?? 'Unknown'
+                                ); ?>
+                            </td>
+
+                            <td>
+                                <?php echo esc_html(
+                                    $location ?: 'Not specified'
+                                ); ?>
+                            </td>
+
+                            <td>
+                                <?php echo esc_html(
+                                    $quantity_label
+                                ); ?>
+                            </td>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <p class="description">
+            Planned events are displayed alongside actual
+            events. Cancelled events are retained for reference.
+            Partial dates are shown at their recorded precision.
+        </p>
+
+    <?php endif;
 }
