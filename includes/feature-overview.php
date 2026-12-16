@@ -394,6 +394,14 @@ function plot31a_render_feature_overview() {
                         border:1px solid #ccd0d4;
                         margin-top:20px;">
 
+                <?php
+                
+                plot31a_render_growing_timeline(
+                    $feature_id
+                );
+                
+                ?>
+                
                 <h2>Growing information</h2>
 
                 <?php
