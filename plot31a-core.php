@@ -22,6 +22,7 @@ require_once __DIR__ . '/includes/varieties.php';
 require_once __DIR__ . '/includes/growing-batches.php';
 require_once __DIR__ . '/includes/growing-events.php';
 require_once __DIR__ . '/includes/location-assignments.php';
+require_once __DIR__ . '/includes/location-growing.php';
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
