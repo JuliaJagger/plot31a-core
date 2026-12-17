@@ -363,6 +363,35 @@ function plot31a_render_location_assignment_table( $items ) {
                                 )
                             ); ?>">Assignment</a>
 
+<?php if (
+    'planned' === $item['status'] &&
+    in_array(
+        get_post_meta(
+            $item['start_event_id'],
+            '_plot31a_event_type',
+            true
+        ),
+        array( 'sown', 'planted' ),
+        true
+    )
+) : ?>
+
+    <br>
+
+    <a class="button button-small"
+       style="margin-top:6px;"
+       href="<?php echo esc_url(
+           plot31a_planting_completion_url(
+               $item['assignment_id']
+           )
+       ); ?>">
+
+        Mark as actual
+
+    </a>
+
+<?php endif; ?>
+                            
                         </td>
 
                     </tr>
