@@ -513,6 +513,7 @@ function plot31a_organise_admin_menu() {
         // Growing.
         'Growing Planner',
         'Planting',
+        'Transplanting',
         'Crop Catalogue',
         'Crop Varieties',
         'Crop Overview',
