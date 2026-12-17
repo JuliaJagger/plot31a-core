@@ -645,3 +645,315 @@ function plot31a_harvest_validate_submitted_source(
         $details
     );
 }
+
+/**
+ * Retrieve and validate stored harvest measurements.
+ */
+function plot31a_harvest_get_measurements( $event_id ) {
+
+    $weight = get_post_meta(
+        $event_id,
+        '_plot31a_harvest_weight_g',
+        true
+    );
+
+    $quantity = get_post_meta(
+        $event_id,
+        '_plot31a_harvest_quantity',
+        true
+    );
+
+    $unit = get_post_meta(
+        $event_id,
+        '_plot31a_harvest_unit',
+        true
+    );
+
+    $unknown = get_post_meta(
+        $event_id,
+        '_plot31a_harvest_measurements_unknown',
+        true
+    );
+
+    foreach (
+        array( $weight, $quantity, $unit, $unknown )
+        as $value
+    ) {
+
+        if ( ! is_string( $value ) ) {
+
+            return new WP_Error(
+                'invalid_stored_harvest',
+                'Invalid stored harvest measurement.'
+            );
+        }
+    }
+
+    if (
+        '' !== $weight &&
+        (
+            ! ctype_digit( $weight ) ||
+            strlen( $weight ) > 9 ||
+            (int) $weight <= 0
+        )
+    ) {
+
+        return new WP_Error(
+            'invalid_stored_weight',
+            'Invalid stored harvest weight.'
+        );
+    }
+
+    if (
+        '' !== $quantity &&
+        (
+            ! ctype_digit( $quantity ) ||
+            strlen( $quantity ) > 9 ||
+            (int) $quantity <= 0 ||
+            '' === $unit ||
+            ! array_key_exists(
+                $unit,
+                plot31a_harvest_units()
+            )
+        )
+    ) {
+
+        return new WP_Error(
+            'invalid_stored_quantity',
+            'Invalid stored harvest quantity.'
+        );
+    }
+
+    if (
+        '1' === $unknown &&
+        (
+            '' !== $weight ||
+            '' !== $quantity
+        )
+    ) {
+
+        return new WP_Error(
+            'conflicting_stored_measurements',
+            'Conflicting harvest measurements.'
+        );
+    }
+
+    if (
+        '' === $weight &&
+        '' === $quantity &&
+        '1' !== $unknown
+    ) {
+
+        return new WP_Error(
+            'missing_stored_measurements',
+            'Harvest measurements have not been recorded.'
+        );
+    }
+
+    return array(
+        'weight_g' => '' !== $weight
+            ? (int) $weight
+            : null,
+
+        'quantity' => '' !== $quantity
+            ? (int) $quantity
+            : null,
+
+        'unit' => '' !== $quantity
+            ? $unit
+            : '',
+
+        'measurements_unknown' =>
+            '1' === $unknown,
+    );
+}
+
+/**
+ * Retrieve a validated actual harvest record.
+ */
+function plot31a_harvest_get_record( $event_id ) {
+
+    if (
+        'plot31a_event' !== get_post_type( $event_id ) ||
+        'publish' !== get_post_status( $event_id )
+    ) {
+
+        return new WP_Error(
+            'invalid_harvest_event',
+            'Invalid harvest event.'
+        );
+    }
+
+    $event = plot31a_event_data( $event_id );
+
+    if ( is_wp_error( $event ) ) {
+        return $event;
+    }
+
+    if (
+        'harvested' !== $event['type'] ||
+        'actual' !== $event['state']
+    ) {
+
+        return new WP_Error(
+            'not_actual_harvest',
+            'This is not an actual harvest.'
+        );
+    }
+
+    $source_id = absint(
+        get_post_meta(
+            $event_id,
+            '_plot31a_event_source_assignment_id',
+            true
+        )
+    );
+
+    if (
+        'plot31a_assignment' !== get_post_type(
+            $source_id
+        ) ||
+        'publish' !== get_post_status(
+            $source_id
+        )
+    ) {
+
+        return new WP_Error(
+            'invalid_harvest_source',
+            'Harvest source assignment is unavailable.'
+        );
+    }
+
+    $details = plot31a_assignment_get_details(
+        $source_id
+    );
+
+    if ( is_wp_error( $details ) ) {
+        return $details;
+    }
+
+    if (
+        $details['batch_id'] !== $event['batch_id'] ||
+        $details['location_id'] !== $event['from_id']
+    ) {
+
+        return new WP_Error(
+            'harvest_source_mismatch',
+            'Harvest source does not match the batch and location.'
+        );
+    }
+
+    $start = plot31a_event_data(
+        $details['start_event_id']
+    );
+
+    if ( is_wp_error( $start ) ) {
+        return $start;
+    }
+
+    $validation = plot31a_validate_harvest_source(
+        $event,
+        $start,
+        $details
+    );
+
+    if ( is_wp_error( $validation ) ) {
+        return $validation;
+    }
+
+    $measurements = plot31a_harvest_get_measurements(
+        $event_id
+    );
+
+    if ( is_wp_error( $measurements ) ) {
+        return $measurements;
+    }
+
+    $batch_id = $event['batch_id'];
+
+    return array_merge(
+        $measurements,
+        array(
+            'event_id' => $event_id,
+            'assignment_id' => $source_id,
+            'batch_id' => $batch_id,
+            'location_id' => $event['from_id'],
+            'date' => $event['date'],
+
+            'crop_id' => absint(
+                get_post_meta(
+                    $batch_id,
+                    '_plot31a_batch_crop_id',
+                    true
+                )
+            ),
+
+            'variety_id' => absint(
+                get_post_meta(
+                    $batch_id,
+                    '_plot31a_batch_variety_id',
+                    true
+                )
+            ),
+
+            'season' => get_post_meta(
+                $batch_id,
+                '_plot31a_batch_season',
+                true
+            ),
+        )
+    );
+}
+
+/**
+ * Retrieve actual harvest records for reporting.
+ */
+function plot31a_harvest_get_records() {
+
+    $events = get_posts( array(
+        'post_type' => 'plot31a_event',
+        'post_status' => 'publish',
+        'posts_per_page' => -1,
+        'fields' => 'ids',
+
+        'meta_query' => array(
+            'relation' => 'AND',
+            array(
+                'key' => '_plot31a_event_type',
+                'value' => 'harvested',
+            ),
+            array(
+                'key' => '_plot31a_event_state',
+                'value' => 'actual',
+            ),
+        ),
+    ) );
+
+    $records = array();
+    $review = array();
+
+    foreach ( $events as $event_id ) {
+
+        $record = plot31a_harvest_get_record(
+            $event_id
+        );
+
+        if ( is_wp_error( $record ) ) {
+
+            $review[] = array(
+                'event_id' => $event_id,
+                'message' =>
+                    $record->get_error_message(),
+            );
+
+            continue;
+        }
+
+        $records[] = $record;
+    }
+
+    return array(
+        'records' => $records,
+        'review' => $review,
+    );
+}
