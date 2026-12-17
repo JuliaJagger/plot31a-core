@@ -99,6 +99,39 @@ function plot31a_render_location_growing( $post ) {
         return;
     }
 
+echo '<div style="
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin:15px 0 25px;
+">';
+
+printf(
+    '<a class="button button-primary" href="%s">
+        Plan planting
+    </a>',
+    esc_url(
+        plot31a_planting_workflow_url(
+            $post->ID,
+            'planned'
+        )
+    )
+);
+
+printf(
+    '<a class="button" href="%s">
+        Record planting
+    </a>',
+    esc_url(
+        plot31a_planting_workflow_url(
+            $post->ID,
+            'actual'
+        )
+    )
+);
+
+echo '</div>';
+    
     $assignments = plot31a_get_location_assignments(
         $post->ID
     );
