@@ -516,7 +516,17 @@ function plot31a_render_location_assignment_table( $items ) {
         Mark as actual
 
     </a>
+<br>
 
+<a href="<?php echo esc_url(
+    plot31a_plan_revision_url(
+        $item['assignment_id']
+    )
+); ?>">
+
+    Revise plan
+
+</a>
 <?php endif; ?>
                             
                         </td>
