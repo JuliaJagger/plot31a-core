@@ -146,6 +146,106 @@ function plot31a_render_expenses_dashboard() {
 
     $records = plot31a_expense_get_purchase_records();
 
+    /**
+     * Build available reporting filters.
+     */
+    $filter_options = array(
+        'year' => array(),
+        'supplier' => array(),
+    );
+
+    foreach ( $records as $index => $record ) {
+
+        $year = 'unknown';
+
+        if (
+            '' !== $record['date'] &&
+            plot31a_event_valid_date( $record['date'] )
+        ) {
+
+            $year = substr(
+                $record['date'],
+                0,
+                4
+            );
+        }
+
+        $supplier = '' !== $record['supplier']
+            ? 'supplier:' . $record['supplier']
+            : 'unknown';
+
+        $records[ $index ]['filter_year'] = $year;
+
+        $records[ $index ]['filter_supplier'] =
+            $supplier;
+
+        $filter_options['year'][ $year ] =
+            'unknown' === $year
+                ? 'Unknown purchase year'
+                : $year;
+
+        $filter_options['supplier'][ $supplier ] =
+            'unknown' === $supplier
+                ? 'Unknown supplier'
+                : $record['supplier'];
+    }
+
+    krsort(
+        $filter_options['year'],
+        SORT_NUMERIC
+    );
+
+    natcasesort(
+        $filter_options['supplier']
+    );
+
+    /**
+     * Validate selected filters.
+     */
+    $filters = array();
+
+    foreach ( $filter_options as $key => $options ) {
+
+        $parameter = 'expense_' . $key;
+
+        $value =
+            isset( $_GET[ $parameter ] ) &&
+            is_string( $_GET[ $parameter ] )
+                ? sanitize_text_field(
+                    wp_unslash( $_GET[ $parameter ] )
+                  )
+                : '';
+
+        $filters[ $key ] =
+            array_key_exists( $value, $options )
+                ? $value
+                : '';
+    }
+
+    /**
+     * Apply the selected filters.
+     */
+    $records = array_values(
+        array_filter(
+            $records,
+            function ( $record ) use ( $filters ) {
+
+                foreach ( $filters as $key => $value ) {
+
+                    if (
+                        '' !== $value &&
+                        (string) $record[ 'filter_' . $key ]
+                            !== $value
+                    ) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        )
+    );
+    
     $summary = plot31a_expense_report_totals(
         $records
     );
@@ -189,6 +289,119 @@ function plot31a_render_expenses_dashboard() {
             allotment expenditure.
         </p>
 
+        <form method="get"
+              action="<?php echo esc_url(
+                  admin_url( 'admin.php' )
+              ); ?>"
+              style="display:flex;
+                     flex-wrap:wrap;
+                     align-items:flex-end;
+                     gap:12px;
+                     margin:20px 0;">
+
+            <input type="hidden"
+                   name="page"
+                   value="plot31a-expenses-dashboard">
+
+            <?php
+
+            $filter_labels = array(
+                'year' => 'Purchase calendar year',
+                'supplier' => 'Supplier',
+            );
+
+            foreach (
+                $filter_labels as $key => $label
+            ) :
+
+                ?>
+
+                <div>
+
+                    <label for="<?php echo esc_attr(
+                        'expense_' . $key
+                    ); ?>">
+
+                        <strong>
+
+                            <?php echo esc_html(
+                                $label
+                            ); ?>
+
+                        </strong>
+
+                    </label>
+
+                    <br>
+
+                    <select
+                        id="<?php echo esc_attr(
+                            'expense_' . $key
+                        ); ?>"
+                        name="<?php echo esc_attr(
+                            'expense_' . $key
+                        ); ?>">
+
+                        <option value="">All</option>
+
+                        <?php foreach (
+                            $filter_options[ $key ]
+                            as $value => $option_label
+                        ) : ?>
+
+                            <option
+                                value="<?php echo esc_attr(
+                                    $value
+                                ); ?>"
+                                <?php selected(
+                                    $filters[ $key ],
+                                    (string) $value
+                                ); ?>>
+
+                                <?php echo esc_html(
+                                    $option_label
+                                ); ?>
+
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+
+                </div>
+
+            <?php endforeach; ?>
+
+            <button type="submit"
+                    class="button button-primary">
+
+                Apply filters
+
+            </button>
+
+            <a class="button"
+               href="<?php echo esc_url(
+                   admin_url(
+                       'admin.php?page=plot31a-expenses-dashboard'
+                   )
+               ); ?>">
+
+                Reset filters
+
+            </a>
+
+        </form>
+
+        <p>
+
+            Showing
+
+            <?php echo esc_html( count( $records ) ); ?>
+
+            purchase records.
+
+        </p>
+        
         <p>
 
             <a class="button button-primary"
@@ -271,7 +484,7 @@ function plot31a_render_expenses_dashboard() {
 
         <?php if ( empty( $records ) ) : ?>
 
-            <p>No published purchases recorded.</p>
+            <p>No purchases match the selected filters.</p>
 
         <?php else : ?>
 
