@@ -524,17 +524,11 @@ function plot31a_render_transplant_workflow() {
                 </table>
 
                 <button type="submit"
-                        class="button button-primary"
-                        disabled>
+                        class="button button-primary">
 
                     Save transplanting
 
                 </button>
-
-                <p class="description">
-                    Saving will be enabled in the
-                    next development step.
-                </p>
 
             </form>
 
@@ -638,15 +632,698 @@ function plot31a_render_transplant_workflow() {
 
         refreshSources();
 
-        form.addEventListener(
-            'submit',
-            function (event) {
-                event.preventDefault();
-            }
+form.addEventListener(
+    'submit',
+    function () {
+
+        const button = form.querySelector(
+            'button[type="submit"]'
         );
+
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Saving transplanting...';
+        }
+    }
+);
 
     })();
     </script>
 
     <?php
+}
+/**
+ * Handle simplified transplanting submissions.
+ */
+add_action(
+    'admin_post_plot31a_save_transplant',
+    'plot31a_save_transplant'
+);
+
+function plot31a_save_transplant() {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'POST' !== $_SERVER['REQUEST_METHOD']
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    check_admin_referer(
+        'plot31a_save_transplant'
+    );
+
+    $raw = wp_unslash(
+        $_POST['transplant'] ?? array()
+    );
+
+    if ( ! is_array( $raw ) ) {
+        wp_die( 'Invalid transplanting details.' );
+    }
+
+    $data = array();
+
+    foreach ( array(
+        'source_id',
+        'to_id',
+        'state',
+        'date',
+        'scope',
+        'quantity',
+        'unit',
+        'expected_clearance',
+        'section',
+        'notes',
+    ) as $key ) {
+
+        $value = $raw[ $key ] ?? '';
+
+        if ( ! is_string( $value ) ) {
+            wp_die( 'Invalid field value.' );
+        }
+
+        $data[ $key ] = 'notes' === $key
+            ? sanitize_textarea_field( $value )
+            : sanitize_text_field( $value );
+    }
+
+    /*
+     * Validate record selections and activity state.
+     */
+    foreach ( array(
+        'source_id',
+        'to_id',
+    ) as $key ) {
+
+        if (
+            ! ctype_digit( $data[ $key ] ) ||
+            strlen( $data[ $key ] ) > 10
+        ) {
+            wp_die(
+                'Select the source plants and destination.',
+                'Invalid selection',
+                array( 'back_link' => true )
+            );
+        }
+    }
+
+    $source_id = absint( $data['source_id'] );
+    $to_id = absint( $data['to_id'] );
+
+    if (
+        ! in_array(
+            $data['state'],
+            array( 'planned', 'actual' ),
+            true
+        ) ||
+        ! in_array(
+            $data['scope'],
+            array( 'partial', 'whole' ),
+            true
+        )
+    ) {
+        wp_die( 'Invalid transplanting options.' );
+    }
+
+    /*
+     * Validate the transplanting date.
+     */
+    $date = plot31a_event_date_to_storage(
+        $data['date']
+    );
+
+    if (
+        false === $date ||
+        ! plot31a_event_valid_date( $date )
+    ) {
+        wp_die(
+            'Enter a valid transplanting date.',
+            'Invalid date',
+            array( 'back_link' => true )
+        );
+    }
+
+    if (
+        'actual' === $data['state'] &&
+        '' !== $date &&
+        strcmp(
+            $date,
+            substr(
+                wp_date( 'Y-m-d' ),
+                0,
+                strlen( $date )
+            )
+        ) > 0
+    ) {
+        wp_die(
+            'Actual transplanting cannot have a future date.',
+            'Invalid date',
+            array( 'back_link' => true )
+        );
+    }
+
+    /*
+     * Validate quantity and unit.
+     */
+    if ( '' !== $data['quantity'] ) {
+
+        if (
+            ! ctype_digit( $data['quantity'] ) ||
+            strlen( $data['quantity'] ) > 9 ||
+            (int) $data['quantity'] < 1 ||
+            '' === $data['unit'] ||
+            ! isset(
+                plot31a_event_units()[ $data['unit'] ]
+            )
+        ) {
+
+            wp_die(
+                'Enter a valid quantity and unit.',
+                'Invalid quantity',
+                array( 'back_link' => true )
+            );
+        }
+
+    } else {
+
+        $data['unit'] = '';
+    }
+
+    /*
+     * Validate expected destination clearance.
+     */
+    $clearance = plot31a_event_date_to_storage(
+        $data['expected_clearance']
+    );
+
+    if (
+        false === $clearance ||
+        ! plot31a_event_valid_date( $clearance )
+    ) {
+        wp_die(
+            'Enter a valid expected clearance date.',
+            'Invalid clearance date',
+            array( 'back_link' => true )
+        );
+    }
+
+    if ( '' !== $date && '' !== $clearance ) {
+
+        $precision = min(
+            strlen( $date ),
+            strlen( $clearance )
+        );
+
+        if ( strcmp(
+            substr( $clearance, 0, $precision ),
+            substr( $date, 0, $precision )
+        ) < 0 ) {
+
+            wp_die(
+                'Expected clearance cannot precede transplanting.',
+                'Invalid clearance date',
+                array( 'back_link' => true )
+            );
+        }
+    }
+
+    /*
+     * Prevent simultaneous source changes.
+     */
+    $request = isset( $_POST['transplant_request'] ) &&
+        is_string( $_POST['transplant_request'] )
+        ? sanitize_text_field(
+            wp_unslash(
+                $_POST['transplant_request']
+            )
+        )
+        : '';
+
+    if ( ! wp_is_uuid( $request, 4 ) ) {
+        wp_die( 'Invalid transplanting request.' );
+    }
+
+    $lock = 'plot31a_transplant_lock_' .
+        $source_id;
+
+    if ( ! add_option(
+        $lock,
+        time(),
+        '',
+        false
+    ) ) {
+        wp_die(
+            'The source assignment is already being processed.'
+        );
+    }
+
+    $event_id = 0;
+    $destination_assignment = 0;
+    $error = '';
+
+    try {
+
+        /*
+         * Check for repeated submissions.
+         */
+        $existing = get_posts( array(
+            'post_type' => 'plot31a_event',
+            'post_status' => array(
+                'publish',
+                'draft',
+                'pending',
+                'private',
+                'future',
+                'trash',
+            ),
+            'posts_per_page' => 1,
+            'fields' => 'ids',
+            'meta_key' =>
+                '_plot31a_transplant_request',
+            'meta_value' => $request,
+        ) );
+
+        if ( ! empty( $existing ) ) {
+
+            throw new RuntimeException(
+                'This transplanting request has already been recorded.'
+            );
+        }
+
+        /*
+         * Retrieve and validate the source assignment.
+         */
+        $source = plot31a_get_clearance_assignment(
+            $source_id
+        );
+
+        if ( is_wp_error( $source ) ) {
+
+            throw new RuntimeException(
+                $source->get_error_message()
+            );
+        }
+
+        if (
+            'actual' === $data['state'] &&
+            'active' !== $source['status']
+        ) {
+
+            throw new RuntimeException(
+                'Actual transplanting requires an active source assignment.'
+            );
+        }
+
+        $from_id = (int) $source['location_id'];
+
+        if ( $from_id === $to_id ) {
+
+            throw new RuntimeException(
+                'Source and destination must be different.'
+            );
+        }
+
+        $allowed_locations = array_map(
+            'intval',
+            wp_list_pluck(
+                plot31a_event_locations(),
+                'ID'
+            )
+        );
+
+        if ( ! in_array(
+            $to_id,
+            $allowed_locations,
+            true
+        ) ) {
+
+            throw new RuntimeException(
+                'Select a valid destination.'
+            );
+        }
+
+        $start_id = (int) $source['start_event_id'];
+
+        $start = plot31a_event_data(
+            $start_id
+        );
+
+        if ( is_wp_error( $start ) ) {
+
+            throw new RuntimeException(
+                $start->get_error_message()
+            );
+        }
+
+        /*
+         * Protect an existing ending relationship.
+         */
+        if (
+            'whole' === $data['scope'] &&
+            ! empty( $source['end_event_id'] )
+        ) {
+
+            throw new RuntimeException(
+                'This source already has an ending event. ' .
+                'Review the existing plan before moving all plants.'
+            );
+        }
+
+        /*
+         * Do not transplant before the source planting.
+         */
+        if (
+            '' !== $date &&
+            '' !== $start['date']
+        ) {
+
+            $precision = min(
+                strlen( $date ),
+                strlen( $start['date'] )
+            );
+
+            if ( strcmp(
+                substr( $date, 0, $precision ),
+                substr(
+                    $start['date'],
+                    0,
+                    $precision
+                )
+            ) < 0 ) {
+
+                throw new RuntimeException(
+                    'Transplanting cannot precede the original planting.'
+                );
+            }
+        }
+
+        /*
+         * Use the existing growing batch.
+         */
+        $batch_id = (int) $source['batch_id'];
+
+        $title = 'Transplanted — ' .
+            get_the_title( $batch_id ) .
+            ' — ' .
+            get_the_title( $to_id );
+
+        /*
+         * Create the transplanting event as a draft.
+         */
+        $result = wp_insert_post(
+            wp_slash( array(
+                'post_type' => 'plot31a_event',
+                'post_status' => 'draft',
+                'post_title' => $title,
+                'post_content' => $data['notes'],
+                'meta_input' => array(
+
+                    '_plot31a_event_batch_id' =>
+                        $batch_id,
+
+                    '_plot31a_event_type' =>
+                        'transplanted',
+
+                    '_plot31a_event_state' =>
+                        $data['state'],
+
+                    '_plot31a_event_date' =>
+                        $date,
+
+                    '_plot31a_event_quantity' =>
+                        $data['quantity'],
+
+                    '_plot31a_event_unit' =>
+                        $data['unit'],
+
+                    '_plot31a_event_from_id' =>
+                        $from_id,
+
+                    '_plot31a_event_to_id' =>
+                        $to_id,
+
+                    '_plot31a_event_source_assignment_id' =>
+                        $source_id,
+
+                    '_plot31a_event_source_scope' =>
+                        $data['scope'],
+
+                    '_plot31a_transplant_request' =>
+                        $request,
+                ),
+            ) ),
+            true
+        );
+
+        if ( is_wp_error( $result ) || ! $result ) {
+
+            throw new RuntimeException(
+                'The transplanting event could not be created.'
+            );
+        }
+
+        $event_id = (int) $result;
+
+        $event = plot31a_event_data(
+            $event_id
+        );
+
+        if ( is_wp_error( $event ) ) {
+
+            throw new RuntimeException(
+                $event->get_error_message()
+            );
+        }
+
+        $result = wp_update_post(
+            array(
+                'ID' => $event_id,
+                'post_status' => 'publish',
+            ),
+            true
+        );
+
+        if (
+            is_wp_error( $result ) ||
+            'publish' !== get_post_status(
+                $event_id
+            )
+        ) {
+
+            throw new RuntimeException(
+                'The transplanting event could not be published.'
+            );
+        }
+
+        /*
+         * Validate the source relationship.
+         */
+        $validation =
+            plot31a_assignment_validate_end(
+                $event_id,
+                $start,
+                $start_id
+            );
+
+        if ( is_wp_error( $validation ) ) {
+
+            throw new RuntimeException(
+                $validation->get_error_message()
+            );
+        }
+
+        /*
+         * Create the destination assignment.
+         */
+        plot31a_create_assignment_for_saved_event(
+            $event_id
+        );
+
+        $destination_assignment =
+            plot31a_assignment_find_for_event(
+                $event_id
+            );
+
+        if (
+            ! $destination_assignment ||
+            'publish' !== get_post_status(
+                $destination_assignment
+            )
+        ) {
+
+            throw new RuntimeException(
+                'The destination assignment could not be created.'
+            );
+        }
+
+        /*
+         * Save the destination information.
+         */
+        foreach ( array(
+            '_plot31a_assignment_section' =>
+                $data['section'],
+            '_plot31a_assignment_expected_clearance' =>
+                $clearance,
+        ) as $key => $value ) {
+
+            if ( '' === $value ) {
+                continue;
+            }
+
+            update_post_meta(
+                $destination_assignment,
+                $key,
+                $value
+            );
+
+            if (
+                $value !== get_post_meta(
+                    $destination_assignment,
+                    $key,
+                    true
+                )
+            ) {
+
+                throw new RuntimeException(
+                    'Destination information could not be saved.'
+                );
+            }
+        }
+
+        /*
+         * Move the entire source assignment
+         * only where explicitly requested.
+         */
+        if ( 'whole' === $data['scope'] ) {
+
+            plot31a_end_assignment_for_saved_event(
+                $event_id
+            );
+
+            if ( $event_id !== absint(
+                get_post_meta(
+                    $source_id,
+                    '_plot31a_assignment_end_event_id',
+                    true
+                )
+            ) ) {
+
+                throw new RuntimeException(
+                    'The source ending could not be established.'
+                );
+            }
+        }
+
+        /*
+         * Verify the completed destination.
+         */
+        $destination =
+            plot31a_assignment_get_details(
+                $destination_assignment
+            );
+
+        $expected_status =
+            'actual' === $data['state']
+                ? 'active'
+                : 'planned';
+
+        if (
+            is_wp_error( $destination ) ||
+            $destination['status'] !==
+                $expected_status ||
+            (int) $destination['batch_id'] !==
+                $batch_id ||
+            (int) $destination['location_id'] !==
+                $to_id
+        ) {
+
+            throw new RuntimeException(
+                'The destination assignment failed validation.'
+            );
+        }
+
+        /*
+         * Confirm the source remains valid.
+         */
+        $source_after =
+            plot31a_assignment_get_details(
+                $source_id
+            );
+
+        $expected_source_status =
+            'whole' === $data['scope'] &&
+            'actual' === $data['state']
+                ? 'completed'
+                : $source['status'];
+
+        if (
+            is_wp_error( $source_after ) ||
+            $source_after['status'] !==
+                $expected_source_status
+        ) {
+
+            throw new RuntimeException(
+                'The source assignment failed validation.'
+            );
+        }
+
+    } catch ( Throwable $exception ) {
+
+        $error =
+            $exception instanceof RuntimeException
+                ? $exception->getMessage()
+                : 'An unexpected transplanting error occurred.';
+
+        if ( $event_id && ! $destination_assignment ) {
+
+            $destination_assignment =
+                plot31a_assignment_find_for_event(
+                    $event_id
+                );
+        }
+
+        /*
+         * Remove only records created by this request.
+         * The original batch is never deleted.
+         */
+        foreach ( array(
+            $destination_assignment,
+            $event_id,
+        ) as $id ) {
+
+            if ( $id && get_post( $id ) ) {
+
+                if ( ! wp_delete_post(
+                    $id,
+                    true
+                ) ) {
+
+                    $error .=
+                        ' Automatic cleanup was incomplete. ' .
+                        'Review the growing records before retrying.';
+
+                    break;
+                }
+            }
+        }
+
+    } finally {
+
+        delete_option( $lock );
+    }
+
+    if ( '' !== $error ) {
+
+        wp_die(
+            esc_html( $error ),
+            'Transplanting not saved',
+            array( 'back_link' => true )
+        );
+    }
+
+    wp_safe_redirect(
+        plot31a_feature_overview_url( $to_id )
+    );
+
+    exit;
 }
