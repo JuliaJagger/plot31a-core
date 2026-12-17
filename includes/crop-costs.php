@@ -440,6 +440,10 @@ function plot31a_render_crop_costs() {
 
         </div>
 
+        <?php plot31a_render_crop_location_productivity(
+            $records
+        ); ?>
+
         <p class="description">
             Estimated and provisional portions
             are included within the total direct cost.
@@ -973,4 +977,270 @@ function plot31a_crop_recorded_quantity_display(
     }
 
     return implode( '; ', $parts );
+}
+/**
+ * Display crop productivity by growing location.
+ */
+function plot31a_render_crop_location_productivity(
+    $records
+) {
+
+    ?>
+
+    <h2>Crop productivity by growing location</h2>
+
+    <p>
+        Validated harvests grouped by crop,
+        growing season and harvest location.
+    </p>
+
+    <?php
+
+    $has_locations = false;
+
+    foreach ( $records as $record ) {
+
+        if ( empty( $record['locations'] ) ) {
+            continue;
+        }
+
+        $has_locations = true;
+
+        $locations = $record['locations'];
+
+        uasort(
+            $locations,
+            function ( $a, $b ) {
+
+                return strnatcasecmp(
+                    $a['location_name'],
+                    $b['location_name']
+                );
+            }
+        );
+
+        ?>
+
+        <details style="background:#fff;
+                        border:1px solid #ccd0d4;
+                        padding:16px;
+                        margin:12px 0;"
+                 <?php if ( count( $records ) === 1 ) {
+                     echo 'open';
+                 } ?>>
+
+            <summary style="cursor:pointer;
+                            font-size:16px;
+                            font-weight:bold;">
+
+                <?php echo esc_html(
+                    $record['label']
+                ); ?>
+
+                —
+
+                <?php echo esc_html(
+                    count( $locations )
+                ); ?>
+
+                harvest location(s)
+
+            </summary>
+
+            <p>
+
+                Overall crop yield:
+
+                <strong>
+
+                    <?php echo esc_html(
+                        plot31a_crop_performance_value(
+                            $record,
+                            'weight_g'
+                        )
+                    ); ?>
+
+                </strong>
+
+            </p>
+
+            <div style="overflow-x:auto;">
+
+                <table class="widefat striped">
+
+                    <thead>
+
+                        <tr>
+                            <th scope="col">
+                                Growing location
+                            </th>
+                            <th scope="col">
+                                Harvest events
+                            </th>
+                            <th scope="col">
+                                Recorded weight
+                            </th>
+                            <th scope="col">
+                                Recorded quantity
+                            </th>
+                            <th scope="col">
+                                Weighed harvests
+                            </th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        <?php foreach (
+                            $locations as $location
+                        ) : ?>
+
+                            <tr>
+
+                                <td>
+
+                                    <?php if (
+                                        'plot31a_feature' ===
+                                            get_post_type(
+                                                $location['location_id']
+                                            ) &&
+                                        'publish' ===
+                                            get_post_status(
+                                                $location['location_id']
+                                            )
+                                    ) : ?>
+
+                                        <a href="<?php
+                                            echo esc_url(
+                                                plot31a_feature_overview_url(
+                                                    $location['location_id']
+                                                )
+                                            );
+                                        ?>">
+
+                                            <?php echo esc_html(
+                                                $location['location_name']
+                                            ); ?>
+
+                                        </a>
+
+                                    <?php else : ?>
+
+                                        <?php echo esc_html(
+                                            $location['location_name']
+                                            ?: 'Unavailable location'
+                                        ); ?>
+
+                                    <?php endif; ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $location['harvest_count']
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        plot31a_crop_performance_value(
+                                            $location,
+                                            'weight_g'
+                                        )
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        plot31a_crop_recorded_quantity_display(
+                                            $location
+                                        )
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $location['weighed'] .
+                                        ' of ' .
+                                        $location['harvest_count']
+                                    ); ?>
+
+                                </td>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                    <tfoot>
+
+                        <tr>
+
+                            <th>Total crop yield</th>
+
+                            <th>
+
+                                <?php echo esc_html(
+                                    $record['harvest_count']
+                                ); ?>
+
+                            </th>
+
+                            <th>
+
+                                <?php echo esc_html(
+                                    plot31a_crop_performance_value(
+                                        $record,
+                                        'weight_g'
+                                    )
+                                ); ?>
+
+                            </th>
+
+                            <th>
+
+                                <?php echo esc_html(
+                                    plot31a_crop_recorded_quantity_display(
+                                        $record
+                                    )
+                                ); ?>
+
+                            </th>
+
+                            <th>
+
+                                <?php echo esc_html(
+                                    $record['weighed'] .
+                                    ' of ' .
+                                    $record['harvest_count']
+                                ); ?>
+
+                            </th>
+
+                        </tr>
+
+                    </tfoot>
+
+                </table>
+
+            </div>
+
+        </details>
+
+        <?php
+    }
+
+    if ( ! $has_locations ) {
+
+        echo '<p>No recorded harvest locations match the selected filters.</p>';
+    }
 }
