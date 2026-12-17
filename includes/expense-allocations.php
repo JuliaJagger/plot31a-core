@@ -175,6 +175,7 @@ function plot31a_render_cost_allocations( $post ) {
                     <th scope="col">Allocated cost</th>
                     <th scope="col">Unallocated cost</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Action</th>
                 </tr>
 
             </thead>
@@ -254,7 +255,21 @@ function plot31a_render_cost_allocations( $post ) {
                             ); ?>
 
                         </td>
+<td>
 
+    <a class="button button-small"
+       href="<?php echo esc_url(
+           plot31a_allocation_editor_url(
+               $post->ID,
+               $item['id']
+           )
+       ); ?>">
+
+        Manage allocations
+
+    </a>
+
+</td>
                     </tr>
 
                 <?php endforeach; ?>
@@ -269,6 +284,444 @@ function plot31a_render_cost_allocations( $post ) {
         Shared costs do not need to be distributed
         between individual features.
     </p>
+
+    <?php
+}
+/**
+ * Register the individual cost allocation editor.
+ */
+add_action(
+    'admin_menu',
+    'plot31a_register_allocation_editor',
+    30
+);
+
+function plot31a_register_allocation_editor() {
+
+    add_submenu_page(
+        'plot31a-dashboard',
+        'Manage Cost Allocations',
+        'Manage Cost Allocations',
+        'manage_options',
+        'plot31a-allocation-editor',
+        'plot31a_render_allocation_editor'
+    );
+
+    remove_submenu_page(
+        'plot31a-dashboard',
+        'plot31a-allocation-editor'
+    );
+}
+
+/**
+ * Generate an allocation editor URL.
+ */
+function plot31a_allocation_editor_url(
+    $purchase_id,
+    $item_id
+) {
+
+    return add_query_arg(
+        array(
+            'page' => 'plot31a-allocation-editor',
+            'purchase_id' => absint( $purchase_id ),
+            'item_id' => $item_id,
+        ),
+        admin_url( 'admin.php' )
+    );
+}
+
+/**
+ * Retrieve an individual saved expense item.
+ */
+function plot31a_get_expense_item(
+    $purchase_id,
+    $item_id
+) {
+
+    if (
+        'plot31a_purchase' !== get_post_type(
+            $purchase_id
+        ) ||
+        'trash' === get_post_status( $purchase_id )
+    ) {
+        return null;
+    }
+
+    $items = get_post_meta(
+        $purchase_id,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    if ( ! is_array( $items ) ) {
+        return null;
+    }
+
+    foreach ( $items as $item ) {
+
+        if (
+            isset( $item['id'] ) &&
+            $item['id'] === $item_id
+        ) {
+            return $item;
+        }
+    }
+
+    return null;
+}
+/**
+ * Render an individual allocation editing row.
+ */
+function plot31a_render_allocation_row(
+    $index,
+    $allocation = array()
+) {
+
+    $prefix = 'plot31a_allocations[' . $index . ']';
+
+    $types = plot31a_expense_allocation_types();
+
+    $bases = plot31a_expense_allocation_bases();
+
+    ?>
+
+    <tr>
+
+        <td>
+
+            <input type="hidden"
+                   name="<?php echo esc_attr(
+                       $prefix . '[id]'
+                   ); ?>"
+                   value="<?php echo esc_attr(
+                       $allocation['id'] ?? ''
+                   ); ?>">
+
+            <select
+                name="<?php echo esc_attr(
+                    $prefix . '[type]'
+                ); ?>"
+                aria-label="Allocation destination type"
+                class="plot31a-allocation-type">
+
+                <option value="">Select destination</option>
+
+                <?php foreach (
+                    $types as $key => $label
+                ) : ?>
+
+                    <option
+                        value="<?php echo esc_attr( $key ); ?>"
+                        <?php selected(
+                            $allocation['type'] ?? '',
+                            $key
+                        ); ?>>
+
+                        <?php echo esc_html( $label ); ?>
+
+                    </option>
+
+                <?php endforeach; ?>
+
+            </select>
+
+        </td>
+
+        <td>
+
+            <select
+                name="<?php echo esc_attr(
+                    $prefix . '[basis]'
+                ); ?>"
+                aria-label="Allocation basis">
+
+                <?php foreach (
+                    $bases as $key => $label
+                ) : ?>
+
+                    <option
+                        value="<?php echo esc_attr( $key ); ?>"
+                        <?php selected(
+                            $allocation['basis'] ?? 'known',
+                            $key
+                        ); ?>>
+
+                        <?php echo esc_html( $label ); ?>
+
+                    </option>
+
+                <?php endforeach; ?>
+
+            </select>
+
+        </td>
+
+        <td>
+
+            <input type="text"
+                   inputmode="decimal"
+                   name="<?php echo esc_attr(
+                       $prefix . '[amount]'
+                   ); ?>"
+                   aria-label="Allocated amount in pounds"
+                   placeholder="0.00"
+                   value="<?php echo esc_attr(
+                       plot31a_expense_pence_to_amount(
+                           $allocation['amount_pence'] ?? ''
+                       )
+                   ); ?>">
+
+        </td>
+
+        <td>
+
+            <input type="text"
+                   name="<?php echo esc_attr(
+                       $prefix . '[notes]'
+                   ); ?>"
+                   aria-label="Allocation notes"
+                   class="regular-text"
+                   value="<?php echo esc_attr(
+                       $allocation['notes'] ?? ''
+                   ); ?>">
+
+        </td>
+
+        <td>
+
+            <button type="button"
+                    class="button plot31a-remove-allocation">
+                Remove
+            </button>
+
+        </td>
+
+    </tr>
+
+    <?php
+}
+/**
+ * Render the individual expense allocation editor.
+ */
+function plot31a_render_allocation_editor() {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $purchase_id =
+        isset( $_GET['purchase_id'] ) &&
+        is_string( $_GET['purchase_id'] )
+            ? absint( $_GET['purchase_id'] )
+            : 0;
+
+    $item_id =
+        isset( $_GET['item_id'] ) &&
+        is_string( $_GET['item_id'] )
+            ? sanitize_text_field(
+                wp_unslash( $_GET['item_id'] )
+              )
+            : '';
+
+    $item = plot31a_get_expense_item(
+        $purchase_id,
+        $item_id
+    );
+
+    if (
+        ! $item ||
+        ! current_user_can( 'edit_post', $purchase_id )
+    ) {
+        wp_die( 'Expense item not found or access denied.' );
+    }
+
+    $allocations = $item['allocations'] ?? array();
+
+    if ( empty( $allocations ) ) {
+        $allocations = array( array() );
+    }
+
+    $summary = plot31a_expense_item_allocation_summary(
+        $item
+    );
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>
+
+            Allocate cost —
+
+            <?php echo esc_html(
+                $item['description']
+            ); ?>
+
+        </h1>
+
+        <p>
+
+            Purchase:
+
+            <?php echo esc_html(
+                get_the_title( $purchase_id )
+            ); ?>
+
+        </p>
+
+        <p>
+
+            <a class="button"
+               href="<?php echo esc_url(
+                   get_edit_post_link( $purchase_id )
+               ); ?>">
+
+                Back to purchase
+
+            </a>
+
+        </p>
+
+        <h2>
+
+            Item cost:
+
+            <?php echo esc_html(
+                null === $summary['total'] ||
+                '' === $summary['total']
+                    ? 'Unknown'
+                    : '£' .
+                        plot31a_expense_pence_to_amount(
+                            $summary['total']
+                        )
+            ); ?>
+
+        </h2>
+
+        <h2>Cost allocations</h2>
+
+        <div style="overflow-x:auto;">
+
+            <table class="widefat striped"
+                   style="min-width:850px;">
+
+                <thead>
+
+                    <tr>
+                        <th scope="col">Destination type</th>
+                        <th scope="col">Allocation basis</th>
+                        <th scope="col">Amount (£)</th>
+                        <th scope="col">Notes</th>
+                        <th scope="col">Action</th>
+                    </tr>
+
+                </thead>
+
+                <tbody id="plot31a-allocation-rows">
+
+                    <?php foreach (
+                        $allocations as $index => $allocation
+                    ) {
+
+                        plot31a_render_allocation_row(
+                            $index,
+                            $allocation
+                        );
+                    } ?>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <p>
+
+            <button type="button"
+                    id="plot31a-add-allocation"
+                    class="button">
+
+                Add allocation
+
+            </button>
+
+        </p>
+
+        <template id="plot31a-allocation-template">
+
+            <?php plot31a_render_allocation_row(
+                '__INDEX__'
+            ); ?>
+
+        </template>
+
+        <p class="description">
+            Allocation saving will be enabled
+            in a subsequent development step.
+        </p>
+
+    </div>
+
+    <script>
+    (function () {
+
+        const table = document.getElementById(
+            'plot31a-allocation-rows'
+        );
+
+        const template = document.getElementById(
+            'plot31a-allocation-template'
+        );
+
+        const addButton = document.getElementById(
+            'plot31a-add-allocation'
+        );
+
+        if (!table || !template || !addButton) {
+            return;
+        }
+
+        let nextIndex = table.rows.length;
+
+        addButton.addEventListener('click', function () {
+
+            const row = template.content.cloneNode(true);
+
+            row.querySelectorAll('[name]').forEach(
+                function (field) {
+
+                    field.name = field.name.replace(
+                        '__INDEX__',
+                        String(nextIndex)
+                    );
+                }
+            );
+
+            nextIndex++;
+
+            table.appendChild(row);
+        });
+
+        table.addEventListener('click', function (event) {
+
+            const button = event.target.closest(
+                '.plot31a-remove-allocation'
+            );
+
+            if (!button) {
+                return;
+            }
+
+            const row = button.closest('tr');
+
+            if (row) {
+                row.remove();
+            }
+        });
+
+    })();
+    </script>
 
     <?php
 }
