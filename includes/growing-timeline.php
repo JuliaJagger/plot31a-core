@@ -1095,3 +1095,126 @@ function plot31a_timeline_draw_chart(
 
     <?php
 }
+/**
+ * Prepare validated harvest markers for a calendar year.
+ *
+ * Markers are grouped by source location assignment,
+ * not by crop or growing batch.
+ */
+function plot31a_timeline_get_harvest_markers( $year ) {
+
+    $data = plot31a_harvest_get_records();
+
+    $year_start = sprintf( '%04d-01-01', $year );
+    $year_end = sprintf( '%04d-12-31', $year );
+
+    $first = strtotime( $year_start . ' UTC' );
+
+    $last = strtotime( $year_end . ' UTC' ) +
+        DAY_IN_SECONDS;
+
+    $duration = $last - $first;
+
+    $markers = array();
+
+    foreach ( $data['records'] as $record ) {
+
+        $bounds = plot31a_timeline_date_bounds(
+            $record['date']
+        );
+
+        if ( ! $bounds ) {
+            continue;
+        }
+
+        if (
+            $bounds[1] < $year_start ||
+            $bounds[0] > $year_end
+        ) {
+            continue;
+        }
+
+        $from = strtotime(
+            max( $bounds[0], $year_start ) . ' UTC'
+        );
+
+        $to = strtotime(
+            min( $bounds[1], $year_end ) . ' UTC'
+        ) + DAY_IN_SECONDS;
+
+        $approximate = $bounds[0] !== $bounds[1];
+
+        $assignment_id = absint(
+            $record['assignment_id']
+        );
+
+        if ( ! isset( $markers[ $assignment_id ] ) ) {
+
+            $markers[ $assignment_id ] = array();
+        }
+
+        $label = 'Harvest: ' .
+            plot31a_event_display_date(
+                $record['date']
+            );
+
+        if ( $approximate ) {
+            $label .= ' (approximate date)';
+        }
+
+        if ( null !== $record['weight_g'] ) {
+
+            $label .= ' | ' .
+                number_format_i18n(
+                    $record['weight_g'] / 1000,
+                    3
+                ) . ' kg';
+        }
+
+        if ( null !== $record['quantity'] ) {
+
+            $units = plot31a_harvest_units();
+
+            $label .= ' | ' .
+                $record['quantity'] . ' ' .
+                ( $units[ $record['unit'] ] ?? '' );
+        }
+
+        if ( $record['measurements_unknown'] ) {
+
+            $label .= ' | Measurements not recorded';
+        }
+
+        $markers[ $assignment_id ][] = array(
+            'event_id'    => $record['event_id'],
+            'date'        => $record['date'],
+            'approximate' => $approximate,
+            'left'        => $approximate
+                ? 100 * ( $from - $first ) / $duration
+                : 100 * (
+                    $from + DAY_IN_SECONDS / 2 - $first
+                  ) / $duration,
+            'width'       => 100 *
+                ( $to - $from ) / $duration,
+            'label'       => $label,
+        );
+    }
+
+    foreach ( $markers as $assignment_id => $items ) {
+
+        usort(
+            $items,
+            function ( $a, $b ) {
+
+                return strcmp(
+                    $a['date'],
+                    $b['date']
+                );
+            }
+        );
+
+        $markers[ $assignment_id ] = $items;
+    }
+
+    return $markers;
+}
