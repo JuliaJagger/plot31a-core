@@ -401,7 +401,35 @@ function plot31a_render_planting_workflow() {
                         </td>
 
                     </tr>
+<tr>
 
+    <th scope="row">
+
+        <label for="planting_expected_clearance">
+
+            Expected clearance date
+
+        </label>
+
+    </th>
+
+    <td>
+
+        <input type="text"
+               id="planting_expected_clearance"
+               name="planting[expected_clearance]"
+               placeholder="DD/MM/YYYY">
+
+        <p class="description">
+            When do you expect this growing
+            space to become available again?
+            Enter DD/MM/YYYY, MM/YYYY or YYYY.
+            Leave blank if unknown.
+        </p>
+
+    </td>
+
+</tr>
                     <tr>
 
                         <th scope="row">
@@ -608,6 +636,7 @@ function plot31a_save_planting_workflow() {
         'state',
         'method',
         'date',
+        'expected_clearance',
         'quantity',
         'unit',
         'section',
@@ -750,6 +779,62 @@ function plot31a_save_planting_workflow() {
         );
     }
 
+/*
+ * Validate the optional clearance forecast.
+ */
+$expected_clearance =
+    plot31a_event_date_to_storage(
+        $data['expected_clearance']
+    );
+
+if (
+    false === $expected_clearance ||
+    ! plot31a_event_valid_date(
+        $expected_clearance
+    )
+) {
+
+    wp_die(
+        'Enter a valid expected clearance date.',
+        'Invalid clearance date',
+        array( 'back_link' => true )
+    );
+}
+
+/*
+ * Compare dates at their common precision.
+ */
+if (
+    '' !== $date &&
+    '' !== $expected_clearance
+) {
+
+    $precision = min(
+        strlen( $date ),
+        strlen( $expected_clearance )
+    );
+
+    if ( strcmp(
+        substr(
+            $expected_clearance,
+            0,
+            $precision
+        ),
+        substr(
+            $date,
+            0,
+            $precision
+        )
+    ) < 0 ) {
+
+        wp_die(
+            'Expected clearance cannot precede planting.',
+            'Invalid clearance date',
+            array( 'back_link' => true )
+        );
+    }
+}
+    
     /*
      * Validate quantity and unit.
      */
@@ -1030,6 +1115,31 @@ function plot31a_save_planting_workflow() {
             }
         }
 
+/*
+ * Save the expected clearance forecast.
+ */
+if ( '' !== $expected_clearance ) {
+
+    update_post_meta(
+        $assignment_id,
+        '_plot31a_assignment_expected_clearance',
+        $expected_clearance
+    );
+
+    if (
+        $expected_clearance !== get_post_meta(
+            $assignment_id,
+            '_plot31a_assignment_expected_clearance',
+            true
+        )
+    ) {
+
+        throw new RuntimeException(
+            'The expected clearance date could not be saved.'
+        );
+    }
+}
+        
         /*
          * Verify the completed relationship.
          */
