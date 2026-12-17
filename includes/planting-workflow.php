@@ -54,6 +54,20 @@ function plot31a_render_planting_workflow() {
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_die( 'Access denied.' );
     }
+    if ( isset( $_GET['edit_clearance'] ) ) {
+
+    $assignment_id = is_string(
+        $_GET['edit_clearance']
+    )
+        ? absint( $_GET['edit_clearance'] )
+        : 0;
+
+    plot31a_render_clearance_editor(
+        $assignment_id
+    );
+
+    return;
+}
     if ( isset( $_GET['complete_assignment'] ) ) {
 
         $assignment_id = is_string(
@@ -1818,6 +1832,364 @@ function plot31a_complete_planting() {
         wp_die(
             esc_html( $error ),
             'Planting not completed',
+            array( 'back_link' => true )
+        );
+    }
+
+    wp_safe_redirect(
+        plot31a_feature_overview_url(
+            $assignment['location_id']
+        )
+    );
+
+    exit;
+}
+/**
+ * Generate expected clearance editing links.
+ */
+function plot31a_clearance_editor_url( $assignment_id ) {
+
+    return add_query_arg(
+        array(
+            'page' => 'plot31a-planting',
+            'edit_clearance' => absint(
+                $assignment_id
+            ),
+        ),
+        admin_url( 'admin.php' )
+    );
+}
+
+/**
+ * Retrieve an editable growing assignment.
+ */
+function plot31a_get_clearance_assignment(
+    $assignment_id
+) {
+
+    if (
+        'plot31a_assignment' !== get_post_type(
+            $assignment_id
+        ) ||
+        'publish' !== get_post_status(
+            $assignment_id
+        )
+    ) {
+
+        return new WP_Error(
+            'invalid_assignment',
+            'The growing assignment is unavailable.'
+        );
+    }
+
+    $assignment = plot31a_assignment_get_details(
+        $assignment_id
+    );
+
+    if ( is_wp_error( $assignment ) ) {
+        return $assignment;
+    }
+
+    if ( ! in_array(
+        $assignment['status'],
+        array( 'active', 'planned' ),
+        true
+    ) ) {
+
+        return new WP_Error(
+            'invalid_status',
+            'Only active or planned growing assignments can be changed.'
+        );
+    }
+
+    return $assignment;
+}
+
+/**
+ * Display the expected clearance editor.
+ */
+function plot31a_render_clearance_editor(
+    $assignment_id
+) {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $assignment = plot31a_get_clearance_assignment(
+        $assignment_id
+    );
+
+    if ( is_wp_error( $assignment ) ) {
+
+        wp_die(
+            esc_html(
+                $assignment->get_error_message()
+            )
+        );
+    }
+
+    $expected = get_post_meta(
+        $assignment_id,
+        '_plot31a_assignment_expected_clearance',
+        true
+    );
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>Plot31a - Expected clearance</h1>
+
+        <div style="
+            max-width:650px;
+            background:#fff;
+            border:1px solid #ddd;
+            border-top:4px solid #88ad72;
+            border-radius:6px;
+            padding:25px;
+        ">
+
+            <h2>
+
+                <?php echo esc_html(
+                    get_the_title(
+                        $assignment['batch_id']
+                    )
+                ); ?>
+
+            </h2>
+
+            <p>
+
+                <strong>Growing location:</strong>
+
+                <?php echo esc_html(
+                    get_the_title(
+                        $assignment['location_id']
+                    )
+                ); ?>
+
+            </p>
+
+            <p>
+
+                <strong>Planting date:</strong>
+
+                <?php echo esc_html(
+                    plot31a_event_display_date(
+                        $assignment['start_date']
+                    ) ?: 'Unknown'
+                ); ?>
+
+            </p>
+
+            <form method="post"
+                  action="<?php echo esc_url(
+                      admin_url( 'admin-post.php' )
+                  ); ?>">
+
+                <input type="hidden"
+                       name="action"
+                       value="plot31a_save_clearance">
+
+                <input type="hidden"
+                       name="assignment_id"
+                       value="<?php echo esc_attr(
+                           $assignment_id
+                       ); ?>">
+
+                <?php wp_nonce_field(
+                    'plot31a_save_clearance_' .
+                    $assignment_id
+                ); ?>
+
+                <p>
+
+                    <label for="expected_clearance">
+
+                        <strong>
+                            Expected clearance date
+                        </strong>
+
+                    </label>
+
+                </p>
+
+                <input type="text"
+                       id="expected_clearance"
+                       name="expected_clearance"
+                       value="<?php echo esc_attr(
+                           plot31a_event_display_date(
+                               $expected
+                           )
+                       ); ?>"
+                       placeholder="DD/MM/YYYY">
+
+                <p class="description">
+                    Enter DD/MM/YYYY, MM/YYYY or YYYY.
+                    Leave blank to remove the forecast.
+                </p>
+
+                <p class="description">
+                    An expected clearance date does not
+                    complete the growing assignment.
+                    Recorded ending events take precedence.
+                </p>
+
+                <p>
+
+                    <button type="submit"
+                            class="button button-primary">
+
+                        Save expected clearance
+
+                    </button>
+
+                    <a class="button"
+                       href="<?php echo esc_url(
+                           plot31a_feature_overview_url(
+                               $assignment['location_id']
+                           )
+                       ); ?>">
+
+                        Cancel
+
+                    </a>
+
+                </p>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <?php
+}
+
+/**
+ * Save a revised clearance forecast.
+ */
+add_action(
+    'admin_post_plot31a_save_clearance',
+    'plot31a_save_clearance'
+);
+
+function plot31a_save_clearance() {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'POST' !== $_SERVER['REQUEST_METHOD']
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $assignment_id = isset( $_POST['assignment_id'] ) &&
+        is_string( $_POST['assignment_id'] )
+        ? absint( $_POST['assignment_id'] )
+        : 0;
+
+    check_admin_referer(
+        'plot31a_save_clearance_' .
+        $assignment_id
+    );
+
+    $assignment = plot31a_get_clearance_assignment(
+        $assignment_id
+    );
+
+    if ( is_wp_error( $assignment ) ) {
+
+        wp_die(
+            esc_html(
+                $assignment->get_error_message()
+            )
+        );
+    }
+
+    if (
+        ! isset( $_POST['expected_clearance'] ) ||
+        ! is_string( $_POST['expected_clearance'] )
+    ) {
+        wp_die( 'Invalid clearance date.' );
+    }
+
+    $date = plot31a_event_date_to_storage(
+        sanitize_text_field(
+            wp_unslash(
+                $_POST['expected_clearance']
+            )
+        )
+    );
+
+    if (
+        false === $date ||
+        ! plot31a_event_valid_date( $date )
+    ) {
+        wp_die(
+            'Enter a valid expected clearance date.',
+            'Invalid date',
+            array( 'back_link' => true )
+        );
+    }
+
+    if (
+        '' !== $date &&
+        '' !== $assignment['start_date']
+    ) {
+
+        $precision = min(
+            strlen( $date ),
+            strlen(
+                $assignment['start_date']
+            )
+        );
+
+        if ( strcmp(
+            substr( $date, 0, $precision ),
+            substr(
+                $assignment['start_date'],
+                0,
+                $precision
+            )
+        ) < 0 ) {
+
+            wp_die(
+                'Expected clearance cannot precede planting.',
+                'Invalid date',
+                array( 'back_link' => true )
+            );
+        }
+    }
+
+    if ( '' === $date ) {
+
+        delete_post_meta(
+            $assignment_id,
+            '_plot31a_assignment_expected_clearance'
+        );
+
+    } else {
+
+        update_post_meta(
+            $assignment_id,
+            '_plot31a_assignment_expected_clearance',
+            $date
+        );
+    }
+
+    if (
+        $date !== get_post_meta(
+            $assignment_id,
+            '_plot31a_assignment_expected_clearance',
+            true
+        )
+    ) {
+
+        wp_die(
+            'The expected clearance date could not be saved.',
+            'Save unsuccessful',
             array( 'back_link' => true )
         );
     }
