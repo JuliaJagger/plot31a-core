@@ -539,6 +539,38 @@ function plot31a_render_allocation_editor() {
               )
             : '';
 
+if ( ! $purchase_id && '' === $item_id ) {
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>Manage Cost Allocations</h1>
+
+        <p>
+            To manage cost allocations, open a purchase
+            and select Manage allocations alongside
+            the relevant expense item.
+        </p>
+
+        <a class="button button-primary"
+           href="<?php echo esc_url(
+               admin_url(
+                   'edit.php?post_type=plot31a_purchase'
+               )
+           ); ?>">
+
+            View Purchases
+
+        </a>
+
+    </div>
+
+    <?php
+
+    return;
+}
+    
     $item = plot31a_get_expense_item(
         $purchase_id,
         $item_id
