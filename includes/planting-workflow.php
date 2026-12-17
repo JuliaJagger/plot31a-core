@@ -54,7 +54,20 @@ function plot31a_render_planting_workflow() {
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_die( 'Access denied.' );
     }
+    if ( isset( $_GET['complete_assignment'] ) ) {
 
+        $assignment_id = is_string(
+            $_GET['complete_assignment']
+        )
+            ? absint( $_GET['complete_assignment'] )
+            : 0;
+
+        plot31a_render_planting_completion(
+            $assignment_id
+        );
+
+        return;
+    }
     $crops = plot31a_variety_available_crops();
 
     $varieties = get_posts( array(
@@ -1098,6 +1111,611 @@ function plot31a_save_planting_workflow() {
      */
     wp_safe_redirect(
         plot31a_feature_overview_url( $location_id )
+    );
+
+    exit;
+}
+/**
+ * Generate a planned planting completion link.
+ */
+function plot31a_planting_completion_url( $assignment_id ) {
+
+    return add_query_arg(
+        array(
+            'page' => 'plot31a-planting',
+            'complete_assignment' => absint(
+                $assignment_id
+            ),
+        ),
+        admin_url( 'admin.php' )
+    );
+}
+
+/**
+ * Retrieve a valid planned planting.
+ */
+function plot31a_get_planned_planting( $assignment_id ) {
+
+    if (
+        'plot31a_assignment' !== get_post_type(
+            $assignment_id
+        ) ||
+        'publish' !== get_post_status(
+            $assignment_id
+        )
+    ) {
+        return new WP_Error(
+            'invalid_assignment',
+            'The location assignment is unavailable.'
+        );
+    }
+
+    $assignment = plot31a_assignment_get_details(
+        $assignment_id
+    );
+
+    if ( is_wp_error( $assignment ) ) {
+        return $assignment;
+    }
+
+    if ( 'planned' !== $assignment['status'] ) {
+
+        return new WP_Error(
+            'not_planned',
+            'This planting is no longer planned.'
+        );
+    }
+
+    $event = plot31a_event_data(
+        $assignment['start_event_id']
+    );
+
+    if ( is_wp_error( $event ) ) {
+        return $event;
+    }
+
+    if ( ! in_array(
+        $event['type'],
+        array( 'sown', 'planted' ),
+        true
+    ) ) {
+        return new WP_Error(
+            'unsupported_event',
+            'This activity requires a different workflow.'
+        );
+    }
+
+    return array(
+        'assignment' => $assignment,
+        'event'      => $event,
+    );
+}
+
+/**
+ * Display the planned planting completion form.
+ */
+function plot31a_render_planting_completion(
+    $assignment_id
+) {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $details = plot31a_get_planned_planting(
+        $assignment_id
+    );
+
+    if ( is_wp_error( $details ) ) {
+
+        wp_die(
+            esc_html( $details->get_error_message() ),
+            'Planting unavailable',
+            array( 'back_link' => true )
+        );
+    }
+
+    $assignment = $details['assignment'];
+    $event = $details['event'];
+    $units = plot31a_event_units();
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>Plot31a - Mark planting as actual</h1>
+
+        <div style="
+            max-width:700px;
+            background:#fff;
+            padding:25px;
+            border:1px solid #ddd;
+            border-top:4px solid #88ad72;
+            border-radius:6px;
+        ">
+
+            <h2>
+
+                <?php echo esc_html(
+                    get_the_title(
+                        $event['batch_id']
+                    )
+                ); ?>
+
+            </h2>
+
+            <p>
+
+                <strong>Growing location:</strong>
+
+                <?php echo esc_html(
+                    get_the_title( $event['to_id'] )
+                ); ?>
+
+            </p>
+
+            <div style="
+                background:#f5eddb;
+                padding:15px;
+                margin:20px 0;
+                border-radius:5px;
+            ">
+
+                <h3 style="margin-top:0;">
+                    Original plan
+                </h3>
+
+                <p>
+
+                    Planned date:
+
+                    <?php echo esc_html(
+                        plot31a_event_display_date(
+                            $event['date']
+                        ) ?: 'Not recorded'
+                    ); ?>
+
+                </p>
+
+                <p>
+
+                    Planned quantity:
+
+                    <?php echo esc_html(
+                        '' !== $event['quantity']
+                            ? $event['quantity'] . ' ' .
+                              ( $units[ $event['unit'] ] ?? '' )
+                            : 'Not recorded'
+                    ); ?>
+
+                </p>
+
+            </div>
+
+            <form method="post"
+                  action="<?php echo esc_url(
+                      admin_url( 'admin-post.php' )
+                  ); ?>">
+
+                <input type="hidden"
+                       name="action"
+                       value="plot31a_complete_planting">
+
+                <input type="hidden"
+                       name="assignment_id"
+                       value="<?php echo esc_attr(
+                           $assignment_id
+                       ); ?>">
+
+                <?php wp_nonce_field(
+                    'plot31a_complete_planting_' .
+                    $assignment_id
+                ); ?>
+
+                <p>
+
+                    <label for="actual_date">
+                        <strong>Actual planting date</strong>
+                    </label>
+
+                </p>
+
+                <input type="text"
+                       id="actual_date"
+                       name="actual_date"
+                       value="<?php echo esc_attr(
+                           wp_date( 'd/m/Y' )
+                       ); ?>"
+                       placeholder="DD/MM/YYYY">
+
+                <p class="description">
+                    DD/MM/YYYY, MM/YYYY or YYYY.
+                </p>
+
+                <p>
+
+                    <label for="actual_quantity">
+                        <strong>Actual quantity</strong>
+                    </label>
+
+                </p>
+
+                <input type="number"
+                       id="actual_quantity"
+                       name="actual_quantity"
+                       min="1"
+                       max="999999999"
+                       step="1"
+                       value="<?php echo esc_attr(
+                           $event['quantity']
+                       ); ?>">
+
+                <select name="actual_unit"
+                        aria-label="Quantity unit">
+
+                    <?php foreach (
+                        $units as $key => $label
+                    ) : ?>
+
+                        <option
+                            value="<?php echo esc_attr(
+                                $key
+                            ); ?>"
+                            <?php selected(
+                                $event['unit'],
+                                $key
+                            ); ?>>
+
+                            <?php echo esc_html(
+                                $label
+                            ); ?>
+
+                        </option>
+
+                    <?php endforeach; ?>
+
+                </select>
+
+                <p>
+
+                    <button type="submit"
+                            class="button button-primary">
+
+                        Confirm actual planting
+
+                    </button>
+
+                    <a class="button"
+                       href="<?php echo esc_url(
+                           plot31a_feature_overview_url(
+                               $event['to_id']
+                           )
+                       ); ?>">
+
+                        Cancel
+
+                    </a>
+
+                </p>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <?php
+}
+/**
+ * Convert an existing planned planting to actual.
+ */
+add_action(
+    'admin_post_plot31a_complete_planting',
+    'plot31a_complete_planting'
+);
+
+function plot31a_complete_planting() {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'POST' !== $_SERVER['REQUEST_METHOD']
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $assignment_id = isset( $_POST['assignment_id'] ) &&
+        is_string( $_POST['assignment_id'] )
+        ? absint( $_POST['assignment_id'] )
+        : 0;
+
+    check_admin_referer(
+        'plot31a_complete_planting_' .
+        $assignment_id
+    );
+
+    foreach ( array(
+        'actual_date',
+        'actual_quantity',
+        'actual_unit',
+    ) as $field ) {
+
+        if (
+            ! isset( $_POST[ $field ] ) ||
+            ! is_string( $_POST[ $field ] )
+        ) {
+            wp_die( 'Invalid planting information.' );
+        }
+    }
+
+    $date = plot31a_event_date_to_storage(
+        sanitize_text_field(
+            wp_unslash( $_POST['actual_date'] )
+        )
+    );
+
+    $quantity = sanitize_text_field(
+        wp_unslash( $_POST['actual_quantity'] )
+    );
+
+    $unit = sanitize_text_field(
+        wp_unslash( $_POST['actual_unit'] )
+    );
+
+    if (
+        false === $date ||
+        ! plot31a_event_valid_date( $date ) ||
+        (
+            '' !== $date &&
+            strcmp(
+                $date,
+                substr(
+                    wp_date( 'Y-m-d' ),
+                    0,
+                    strlen( $date )
+                )
+            ) > 0
+        )
+    ) {
+        wp_die(
+            'Enter a valid actual date that is not in the future.',
+            'Invalid planting date',
+            array( 'back_link' => true )
+        );
+    }
+
+    if ( '' !== $quantity ) {
+
+        if (
+            ! ctype_digit( $quantity ) ||
+            strlen( $quantity ) > 9 ||
+            (int) $quantity < 1 ||
+            '' === $unit ||
+            ! isset( plot31a_event_units()[ $unit ] )
+        ) {
+            wp_die(
+                'Enter a valid quantity and unit.',
+                'Invalid quantity',
+                array( 'back_link' => true )
+            );
+        }
+
+    } else {
+
+        $unit = '';
+    }
+
+    /*
+     * Prevent simultaneous completion requests.
+     */
+    $lock = 'plot31a_completion_lock_' .
+        $assignment_id;
+
+    if ( ! add_option(
+        $lock,
+        time(),
+        '',
+        false
+    ) ) {
+        wp_die(
+            'This planting is already being processed.'
+        );
+    }
+
+    $error = '';
+    $event_id = 0;
+    $original = array();
+    $snapshot_added = false;
+    $write_started = false;
+
+    try {
+
+        $details = plot31a_get_planned_planting(
+            $assignment_id
+        );
+
+        if ( is_wp_error( $details ) ) {
+
+            throw new RuntimeException(
+                $details->get_error_message()
+            );
+        }
+
+        $assignment = $details['assignment'];
+        $event = $details['event'];
+
+        $event_id = $assignment['start_event_id'];
+
+        /*
+         * Prepare the revised planting event.
+         */
+        $candidate = $event;
+
+        $candidate['state'] = 'actual';
+        $candidate['date'] = $date;
+        $candidate['quantity'] = $quantity;
+        $candidate['unit'] = $unit;
+
+        /*
+         * Ensure an existing ending event remains valid.
+         */
+        $ending = plot31a_assignment_validate_end(
+            absint( $assignment['end_event_id'] ),
+            $candidate,
+            $event_id
+        );
+
+        if ( is_wp_error( $ending ) ) {
+
+            throw new RuntimeException(
+                $ending->get_error_message()
+            );
+        }
+
+        /*
+         * Preserve the original plan.
+         */
+        $original = array(
+            'date'     => $event['date'],
+            'quantity' => $event['quantity'],
+            'unit'     => $event['unit'],
+            'state'    => $event['state'],
+        );
+
+        if ( ! metadata_exists(
+            'post',
+            $event_id,
+            '_plot31a_original_plan'
+        ) ) {
+
+            $snapshot_added = (bool) add_post_meta(
+                $event_id,
+                '_plot31a_original_plan',
+                $original,
+                true
+            );
+
+            if ( ! $snapshot_added ) {
+
+                throw new RuntimeException(
+                    'The original plan could not be preserved.'
+                );
+            }
+        }
+
+        /*
+         * Update the existing event, not a new event.
+         */
+        $changes = array(
+            'date'     => $date,
+            'quantity' => $quantity,
+            'unit'     => $unit,
+            'state'    => 'actual',
+        );
+
+        $write_started = true;
+
+        foreach ( $changes as $key => $value ) {
+
+            update_post_meta(
+                $event_id,
+                '_plot31a_event_' . $key,
+                $value
+            );
+
+            if (
+                (string) $value !==
+                (string) get_post_meta(
+                    $event_id,
+                    '_plot31a_event_' . $key,
+                    true
+                )
+            ) {
+                throw new RuntimeException(
+                    'The actual planting could not be saved.'
+                );
+            }
+        }
+
+        /*
+         * Verify the updated event and assignment.
+         */
+        $updated = plot31a_assignment_get_details(
+            $assignment_id
+        );
+
+        if (
+            is_wp_error( $updated ) ||
+            'active' !== $updated['status']
+        ) {
+            throw new RuntimeException(
+                'The updated assignment failed validation.'
+            );
+        }
+
+    } catch ( Throwable $exception ) {
+
+        $error = $exception instanceof RuntimeException
+            ? $exception->getMessage()
+            : 'An unexpected planting error occurred.';
+
+        $restored = true;
+
+        if ( $write_started && $event_id ) {
+
+            foreach ( $original as $key => $value ) {
+
+                update_post_meta(
+                    $event_id,
+                    '_plot31a_event_' . $key,
+                    $value
+                );
+
+                if (
+                    (string) $value !==
+                    (string) get_post_meta(
+                        $event_id,
+                        '_plot31a_event_' . $key,
+                        true
+                    )
+                ) {
+                    $restored = false;
+                }
+            }
+        }
+
+        if ( $snapshot_added && $restored ) {
+
+            delete_post_meta(
+                $event_id,
+                '_plot31a_original_plan'
+            );
+        }
+
+        if ( ! $restored ) {
+
+            $error .=
+                ' Automatic restoration was incomplete. ' .
+                'Review the original event before retrying.';
+        }
+
+    } finally {
+
+        delete_option( $lock );
+    }
+
+    if ( '' !== $error ) {
+
+        wp_die(
+            esc_html( $error ),
+            'Planting not completed',
+            array( 'back_link' => true )
+        );
+    }
+
+    wp_safe_redirect(
+        plot31a_feature_overview_url(
+            $assignment['location_id']
+        )
     );
 
     exit;
