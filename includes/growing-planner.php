@@ -129,6 +129,18 @@ function plot31a_render_growing_planner() {
         $month = (int) wp_date( 'n' );
     }
 
+if (
+    isset( $_GET['planner_view'] ) &&
+    'annual' === $_GET['planner_view']
+) {
+
+    plot31a_render_annual_growing_planner(
+        $year
+    );
+
+    return;
+}
+    
     $period = sprintf(
         '%04d-%02d',
         $year,
@@ -214,6 +226,34 @@ function plot31a_render_growing_planner() {
 
         <h1>Plot31a - Growing Planner</h1>
 
+    <h2 class="nav-tab-wrapper">
+
+    <a class="nav-tab nav-tab-active"
+       href="<?php echo esc_url(
+           plot31a_planner_view_url(
+               'activities',
+               $year
+           )
+       ); ?>">
+
+        Activities
+
+    </a>
+
+    <a class="nav-tab"
+       href="<?php echo esc_url(
+           plot31a_planner_view_url(
+               'annual',
+               $year
+           )
+       ); ?>">
+
+        Annual timeline
+
+    </a>
+
+</h2>
+        
         <p>
 
             <a class="button button-primary"
@@ -612,6 +652,683 @@ function plot31a_render_planner_table(
             </tbody>
 
         </table>
+
+    </div>
+
+    <?php
+}
+/**
+ * Generate links between planner views.
+ */
+function plot31a_planner_view_url( $view, $year ) {
+
+    return add_query_arg(
+        array(
+            'page' => 'plot31a-growing-planner',
+            'planner_view' => $view,
+            'planner_year' => absint( $year ),
+        ),
+        admin_url( 'admin.php' )
+    );
+}
+
+/**
+ * Render the whole-plot annual growing timeline.
+ */
+function plot31a_render_annual_growing_planner( $year ) {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $locations = plot31a_event_locations();
+
+    $year_start = sprintf(
+        '%04d-01-01',
+        $year
+    );
+
+    $year_end = sprintf(
+        '%04d-12-31',
+        $year
+    );
+
+    $first = strtotime( $year_start . ' UTC' );
+
+    $last = strtotime( $year_end . ' UTC' ) +
+        DAY_IN_SECONDS;
+
+    $duration = $last - $first;
+
+    $today = current_time( 'Y-m-d' );
+
+    /*
+     * Calculate month positions using actual
+     * calendar month lengths.
+     */
+    $months = array();
+
+    for ( $month = 1; $month <= 12; $month++ ) {
+
+        $month_time = strtotime(
+            sprintf(
+                '%04d-%02d-01 UTC',
+                $year,
+                $month
+            )
+        );
+
+        $next_month = strtotime(
+            '+1 month',
+            $month_time
+        );
+
+        $months[] = array(
+            'label' => gmdate( 'M', $month_time ),
+            'left'  => 100 *
+                ( $month_time - $first ) /
+                $duration,
+            'width' => 100 *
+                ( $next_month - $month_time ) /
+                $duration,
+        );
+    }
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>Plot31a - Growing Planner</h1>
+
+        <h2 class="nav-tab-wrapper">
+
+            <a class="nav-tab"
+               href="<?php echo esc_url(
+                   plot31a_planner_view_url(
+                       'activities',
+                       $year
+                   )
+               ); ?>">
+
+                Activities
+
+            </a>
+
+            <a class="nav-tab nav-tab-active"
+               href="<?php echo esc_url(
+                   plot31a_planner_view_url(
+                       'annual',
+                       $year
+                   )
+               ); ?>">
+
+                Annual timeline
+
+            </a>
+
+        </h2>
+
+        <form method="get"
+              action="<?php echo esc_url(
+                  admin_url( 'admin.php' )
+              ); ?>"
+              style="margin:20px 0;">
+
+            <input type="hidden"
+                   name="page"
+                   value="plot31a-growing-planner">
+
+            <input type="hidden"
+                   name="planner_view"
+                   value="annual">
+
+            <label for="planner_year">
+                Calendar year
+            </label>
+
+            <input type="number"
+                   name="planner_year"
+                   id="planner_year"
+                   min="1900"
+                   max="2200"
+                   value="<?php echo esc_attr(
+                       $year
+                   ); ?>">
+
+            <button class="button">
+                View year
+            </button>
+
+        </form>
+
+        <div style="
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            margin:20px 0;
+        ">
+
+            <?php if ( $year > 1900 ) : ?>
+
+                <a class="button"
+                   href="<?php echo esc_url(
+                       plot31a_planner_view_url(
+                           'annual',
+                           $year - 1
+                       )
+                   ); ?>">
+
+                    &larr; Previous year
+
+                </a>
+
+            <?php endif; ?>
+
+            <strong style="font-size:20px;">
+
+                <?php echo esc_html( $year ); ?>
+
+            </strong>
+
+            <?php if ( $year < 2200 ) : ?>
+
+                <a class="button"
+                   href="<?php echo esc_url(
+                       plot31a_planner_view_url(
+                           'annual',
+                           $year + 1
+                       )
+                   ); ?>">
+
+                    Next year &rarr;
+
+                </a>
+
+            <?php endif; ?>
+
+        </div>
+
+        <p>
+
+            <span style="
+                background:#88ad72;
+                padding:3px 10px;
+            ">
+                Actual growing
+            </span>
+
+            &nbsp;
+
+            <span style="
+                background:#e5d4ae;
+                padding:3px 10px;
+                border:1px dashed #ad9560;
+            ">
+                Planned growing
+            </span>
+
+            &nbsp;
+
+            <span style="
+                background:repeating-linear-gradient(
+                    45deg,#ddd,#ddd 3px,#fff 3px,#fff 6px
+                );
+                padding:3px 10px;
+            ">
+                Approximate dates
+            </span>
+
+        </p>
+
+        <div style="overflow-x:auto;">
+
+            <table class="widefat"
+                   style="min-width:1100px;">
+
+                <thead>
+
+                    <tr>
+
+                        <th style="width:120px;">
+                            Location
+                        </th>
+
+                        <th style="width:180px;">
+                            Crop / variety
+                        </th>
+
+                        <th style="
+                            padding:0;
+                            width:70%;
+                        ">
+
+                            <div style="
+                                position:relative;
+                                height:32px;
+                            ">
+
+                                <?php foreach (
+                                    $months as $month
+                                ) : ?>
+
+                                    <div style="
+                                        position:absolute;
+                                        text-align:center;
+                                        top:8px;
+                                        left:<?php echo esc_attr(
+                                            $month['left']
+                                        ); ?>%;
+                                        width:<?php echo esc_attr(
+                                            $month['width']
+                                        ); ?>%;
+                                    ">
+
+                                        <?php echo esc_html(
+                                            $month['label']
+                                        ); ?>
+
+                                    </div>
+
+                                <?php endforeach; ?>
+
+                            </div>
+
+                        </th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    <?php foreach (
+                        $locations as $location
+                    ) :
+
+                        $items =
+                            plot31a_timeline_get_assignments(
+                                $location->ID
+                            );
+
+                        $rows = array();
+                        $unknown_dates = 0;
+
+                        foreach ( $items as $item ) {
+
+                            if ( empty(
+                                $item['start_bounds']
+                            ) ) {
+
+                                $unknown_dates++;
+                                continue;
+                            }
+
+                            $segments =
+                                plot31a_timeline_assignment_segments(
+                                    $item,
+                                    $today
+                                );
+
+                            $visible = array();
+
+                            foreach (
+                                $segments as $segment
+                            ) {
+
+                                if (
+                                    $segment['to'] <
+                                        $year_start ||
+                                    $segment['from'] >
+                                        $year_end
+                                ) {
+                                    continue;
+                                }
+
+                                $from = strtotime(
+                                    max(
+                                        $segment['from'],
+                                        $year_start
+                                    ) . ' UTC'
+                                );
+
+                                $to = strtotime(
+                                    min(
+                                        $segment['to'],
+                                        $year_end
+                                    ) . ' UTC'
+                                ) + DAY_IN_SECONDS;
+
+                                $segment['left'] =
+                                    100 * ( $from - $first )
+                                    / $duration;
+
+                                $segment['width'] =
+                                    100 * ( $to - $from )
+                                    / $duration;
+
+                                $visible[] = $segment;
+                            }
+
+                            if ( ! empty( $visible ) ) {
+
+                                $rows[] = array(
+                                    'item' => $item,
+                                    'segments' => $visible,
+                                );
+                            }
+                        }
+
+                        ?>
+
+                        <tr style="background:#f0f4eb;">
+
+                            <td colspan="3">
+
+                                <strong>
+
+                                    <a href="<?php
+                                        echo esc_url(
+                                            add_query_arg(
+                                                'timeline_year',
+                                                $year,
+                                                plot31a_feature_overview_url(
+                                                    $location->ID
+                                                )
+                                            )
+                                        );
+                                    ?>">
+
+                                        <?php echo esc_html(
+                                            $location->post_title
+                                        ); ?>
+
+                                    </a>
+
+                                </strong>
+
+                                <?php if (
+                                    $unknown_dates
+                                ) : ?>
+
+                                    <span style="color:#646970;">
+
+                                        —
+                                        <?php echo esc_html(
+                                            $unknown_dates
+                                        ); ?>
+                                        assignment(s) with
+                                        unknown starting dates
+
+                                    </span>
+
+                                <?php endif; ?>
+
+                            </td>
+
+                        </tr>
+
+                        <?php if ( empty( $rows ) ) : ?>
+
+                            <tr>
+
+                                <td></td>
+
+                                <td colspan="2"
+                                    style="color:#646970;">
+
+                                    No dated growing activity
+                                    displayed for this year.
+
+                                </td>
+
+                            </tr>
+
+                        <?php endif; ?>
+
+                        <?php foreach ( $rows as $row ) :
+
+                            $item = $row['item'];
+
+                            $crop_id = absint(
+                                get_post_meta(
+                                    $item['batch_id'],
+                                    '_plot31a_batch_crop_id',
+                                    true
+                                )
+                            );
+
+                            $variety_id = absint(
+                                get_post_meta(
+                                    $item['batch_id'],
+                                    '_plot31a_batch_variety_id',
+                                    true
+                                )
+                            );
+
+                            $season = get_post_meta(
+                                $item['batch_id'],
+                                '_plot31a_batch_season',
+                                true
+                            );
+
+                            $crop_name = $crop_id
+                                ? get_the_title( $crop_id )
+                                : 'Unknown crop';
+
+                            ?>
+
+                            <tr>
+
+                                <td>
+
+                                    <small>
+
+                                        <?php echo esc_html(
+                                            ucfirst(
+                                                $item['status']
+                                            )
+                                        ); ?>
+
+                                    </small>
+
+                                </td>
+
+                                <td>
+
+                                    <?php if ( $crop_id ) : ?>
+
+                                        <a href="<?php
+                                            echo esc_url(
+                                                plot31a_crop_overview_url(
+                                                    $crop_id,
+                                                    $season
+                                                )
+                                            );
+                                        ?>">
+
+                                            <?php echo esc_html(
+                                                $crop_name
+                                            ); ?>
+
+                                        </a>
+
+                                    <?php else : ?>
+
+                                        <?php echo esc_html(
+                                            $crop_name
+                                        ); ?>
+
+                                    <?php endif; ?>
+
+                                    <?php if (
+                                        $variety_id
+                                    ) : ?>
+
+                                        <br>
+
+                                        <small>
+
+                                            <?php echo esc_html(
+                                                get_the_title(
+                                                    $variety_id
+                                                )
+                                            ); ?>
+
+                                        </small>
+
+                                    <?php endif; ?>
+
+                                    <?php if (
+                                        '' === $item['end_date']
+                                    ) : ?>
+
+                                        <br>
+
+                                        <small style="color:#646970;">
+                                            End not recorded
+                                        </small>
+
+                                    <?php endif; ?>
+
+                                </td>
+
+                                <td style="padding:0;">
+
+                                    <div style="
+                                        position:relative;
+                                        height:38px;
+                                        background:#fafafa;
+                                    ">
+
+                                        <?php foreach (
+                                            $months as $month
+                                        ) : ?>
+
+                                            <span style="
+                                                position:absolute;
+                                                height:100%;
+                                                border-left:1px solid #ddd;
+                                                left:<?php echo esc_attr(
+                                                    $month['left']
+                                                ); ?>%;
+                                            "></span>
+
+                                        <?php endforeach; ?>
+
+                                        <?php foreach (
+                                            $row['segments']
+                                            as $segment
+                                        ) :
+
+                                            $planned =
+                                                'planned' ===
+                                                $segment['kind'];
+
+                                            $colour = $planned
+                                                ? '#e5d4ae'
+                                                : '#88ad72';
+
+                                            $background =
+                                                $colour;
+
+                                            if (
+                                                $segment['approximate']
+                                            ) {
+
+                                                $background =
+                                                    'repeating-linear-gradient(' .
+                                                    '45deg,' .
+                                                    $colour .
+                                                    ',' .
+                                                    $colour .
+                                                    ' 4px,#ffffff 4px,' .
+                                                    '#ffffff 7px)';
+                                            }
+
+                                            $label =
+                                                $crop_name .
+                                                ': ' .
+                                                $segment['from'] .
+                                                ' to ' .
+                                                $segment['to'] .
+                                                ' (' .
+                                                $segment['kind'] .
+                                                ')';
+
+                                            ?>
+
+                                            <a href="<?php
+                                                echo esc_url(
+                                                    get_edit_post_link(
+                                                        $item['assignment_id']
+                                                    )
+                                                );
+                                            ?>"
+                                               title="<?php
+                                                   echo esc_attr(
+                                                       $label
+                                                   );
+                                               ?>"
+                                               aria-label="<?php
+                                                   echo esc_attr(
+                                                       $label
+                                                   );
+                                               ?>"
+                                               style="
+                                                   position:absolute;
+                                                   top:8px;
+                                                   height:22px;
+                                                   border-radius:3px;
+                                                   box-sizing:border-box;
+                                                   min-width:3px;
+                                                   left:<?php
+                                                       echo esc_attr(
+                                                           $segment['left']
+                                                       );
+                                                   ?>%;
+                                                   width:<?php
+                                                       echo esc_attr(
+                                                           $segment['width']
+                                                       );
+                                                   ?>%;
+                                                   background:<?php
+                                                       echo esc_attr(
+                                                           $background
+                                                       );
+                                                   ?>;
+                                                   border:1px <?php
+                                                       echo $planned
+                                                           ? 'dashed'
+                                                           : 'solid';
+                                                   ?> #75836d;
+                                               ">
+
+                                            </a>
+
+                                        <?php endforeach; ?>
+
+                                    </div>
+
+                                </td>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    <?php endforeach; ?>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <p class="description">
+            Blank periods indicate that no dated activity
+            is displayed, not necessarily that a growing
+            location is empty. Where an ending date is
+            unknown, future occupancy cannot be determined.
+        </p>
 
     </div>
 
