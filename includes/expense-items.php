@@ -536,6 +536,61 @@ function plot31a_save_expense_items( $post_id ) {
     }
 
     /**
+     * Protect existing cost allocations.
+     */
+    $new_items_by_id = array();
+
+    foreach ( $items as $item ) {
+
+        $new_items_by_id[ $item['id'] ] = $item;
+    }
+
+    foreach ( $existing_by_id as $id => $old_item ) {
+
+        if ( empty( $old_item['allocations'] ) ) {
+            continue;
+        }
+
+        /**
+         * Prevent removal of an allocated item.
+         */
+        if ( ! isset( $new_items_by_id[ $id ] ) ) {
+
+            plot31a_expense_items_save_error(
+                'existing_allocations'
+            );
+
+            return;
+        }
+
+        $new_item = $new_items_by_id[ $id ];
+
+        $allocated =
+            plot31a_expense_item_allocated_pence(
+                $old_item
+            );
+
+        $new_total = $new_item['total_pence'];
+
+        /**
+         * Prevent the new cost becoming unknown
+         * or less than the amount already allocated.
+         */
+        if (
+            null === $new_total ||
+            '' === $new_total ||
+            $new_total < $allocated
+        ) {
+
+            plot31a_expense_items_save_error(
+                'existing_allocations'
+            );
+
+            return;
+        }
+    }
+    
+    /**
      * Save only after all rows have passed validation.
      */
     update_post_meta(
@@ -547,15 +602,17 @@ function plot31a_save_expense_items( $post_id ) {
 /**
  * Flag an invalid expense item submission.
  */
-function plot31a_expense_items_save_error() {
+function plot31a_expense_items_save_error(
+    $reason = '1'
+) {
 
     add_filter(
         'redirect_post_location',
-        function ( $location ) {
+        function ( $location ) use ( $reason ) {
 
             return add_query_arg(
                 'plot31a_expense_items_error',
-                '1',
+                $reason,
                 $location
             );
         }
@@ -578,8 +635,36 @@ function plot31a_expense_items_validation_notice() {
         ! $screen ||
         'plot31a_purchase' !== $screen->post_type ||
         ! isset( $_GET['plot31a_expense_items_error'] ) ||
-        '1' !== $_GET['plot31a_expense_items_error']
+        ! is_string( $_GET['plot31a_expense_items_error'] )
     ) {
+        return;
+    }
+
+    $reason = sanitize_text_field(
+        wp_unslash(
+            $_GET['plot31a_expense_items_error']
+        )
+    );
+
+    if ( 'existing_allocations' === $reason ) {
+
+        $message =
+            'Expense items were not saved. ' .
+            'An item has existing cost allocations. ' .
+            'Amend or remove its allocations before ' .
+            'deleting the item or reducing its cost ' .
+            'below the allocated amount.';
+
+    } elseif ( '1' === $reason ) {
+
+        $message =
+            'Expense items were not saved. ' .
+            'Please check that every item has a ' .
+            'description and category, and that ' .
+            'quantities and amounts are valid.';
+
+    } else {
+
         return;
     }
 
@@ -587,12 +672,7 @@ function plot31a_expense_items_validation_notice() {
 
     <div class="notice notice-error is-dismissible">
 
-        <p>
-            Expense items were not saved.
-            Please check that every item has a
-            description and category, and that
-            quantities and amounts are valid.
-        </p>
+        <p><?php echo esc_html( $message ); ?></p>
 
     </div>
 
