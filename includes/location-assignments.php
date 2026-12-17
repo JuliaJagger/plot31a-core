@@ -1073,6 +1073,27 @@ function plot31a_auto_create_assignment( $event_id ) {
         return;
     }
 
+    // Use the shared assignment creation functionality.
+    plot31a_create_assignment_for_saved_event( $event_id );
+}
+
+/**
+ * Create an assignment from an already saved event.
+ *
+ * Shared by the standard Growing Event editor
+ * and the simplified planting workflow.
+ */
+function plot31a_create_assignment_for_saved_event( $event_id ) {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'plot31a_event' !== get_post_type( $event_id ) ||
+        'publish' !== get_post_status( $event_id ) ||
+        ! current_user_can( 'edit_post', $event_id )
+    ) {
+        return;
+    }
+
     // Retrieve the successfully stored event.
     $event = plot31a_event_data( $event_id );
 
