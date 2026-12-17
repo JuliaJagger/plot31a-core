@@ -296,7 +296,7 @@ $links['Record planting'] =
                 and making it up as I go!
             </em>
         </p>
-
+<?php plot31a_render_dashboard_activities(); ?>
         <style>
             .plot31a-dashboard-grid {
                 display: grid;
