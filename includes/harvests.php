@@ -992,6 +992,94 @@ function plot31a_render_harvest_report() {
     $records = $data['records'];
     $review = $data['review'];
 
+    /**
+     * Build available report filters.
+     */
+    $filter_options = array(
+        'season'     => array(),
+        'crop_id'    => array(),
+        'variety_id' => array(),
+        'location_id'=> array(),
+    );
+
+    foreach ( $records as $record ) {
+
+        if ( '' !== (string) $record['season'] ) {
+
+            $filter_options['season'][ $record['season'] ] =
+                $record['season'];
+        }
+
+        foreach ( array(
+            'crop_id',
+            'variety_id',
+            'location_id'
+        ) as $key ) {
+
+            if ( ! empty( $record[ $key ] ) ) {
+
+                $filter_options[ $key ][ $record[ $key ] ] =
+                    get_the_title( $record[ $key ] );
+            }
+        }
+    }
+
+    krsort( $filter_options['season'], SORT_NUMERIC );
+
+    foreach ( array(
+        'crop_id',
+        'variety_id',
+        'location_id'
+    ) as $key ) {
+
+        natcasesort( $filter_options[ $key ] );
+    }
+
+    /**
+     * Validate selected filters.
+     */
+    $filters = array();
+
+    foreach ( $filter_options as $key => $options ) {
+
+        $parameter = 'harvest_' . $key;
+
+        $value = isset( $_GET[ $parameter ] ) &&
+                 is_string( $_GET[ $parameter ] )
+            ? sanitize_text_field(
+                wp_unslash( $_GET[ $parameter ] )
+              )
+            : '';
+
+        $filters[ $key ] =
+            array_key_exists( $value, $options )
+                ? $value
+                : '';
+    }
+
+    /**
+     * Apply filters before calculating totals.
+     */
+    $records = array_values(
+        array_filter(
+            $records,
+            function ( $record ) use ( $filters ) {
+
+                foreach ( $filters as $key => $value ) {
+
+                    if (
+                        '' !== $value &&
+                        (string) $record[ $key ] !== $value
+                    ) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        )
+    );
+    
     $total_grams = 0;
     $weighed = 0;
     $crops = array();
@@ -1029,7 +1117,104 @@ function plot31a_render_harvest_report() {
             Only actual, validated harvest events
             are included in these totals.
         </p>
+        <form method="get"
+              action="<?php echo esc_url(
+                  admin_url( 'admin.php' )
+              ); ?>"
+              style="display:flex; flex-wrap:wrap;
+                     align-items:flex-end;
+                     gap:12px; margin:20px 0;">
 
+            <input type="hidden"
+                   name="page"
+                   value="plot31a-harvests">
+
+            <?php
+
+            $filter_labels = array(
+                'season'      => 'Growing season',
+                'crop_id'     => 'Crop',
+                'variety_id'  => 'Variety',
+                'location_id' => 'Growing location',
+            );
+
+            foreach ( $filter_labels as $key => $label ) :
+
+                ?>
+
+                <div>
+
+                    <label for="<?php echo esc_attr(
+                        'harvest_' . $key
+                    ); ?>">
+
+                        <strong>
+                            <?php echo esc_html( $label ); ?>
+                        </strong>
+
+                    </label>
+
+                    <br>
+
+                    <select
+                        id="<?php echo esc_attr(
+                            'harvest_' . $key
+                        ); ?>"
+                        name="<?php echo esc_attr(
+                            'harvest_' . $key
+                        ); ?>">
+
+                        <option value="">All</option>
+
+                        <?php foreach (
+                            $filter_options[ $key ] as
+                            $value => $option_label
+                        ) : ?>
+
+                            <option
+                                value="<?php echo esc_attr(
+                                    $value
+                                ); ?>"
+                                <?php selected(
+                                    $filters[ $key ],
+                                    (string) $value
+                                ); ?>>
+
+                                <?php echo esc_html(
+                                    $option_label
+                                ); ?>
+
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+
+                </div>
+
+            <?php endforeach; ?>
+
+            <button type="submit"
+                    class="button button-primary">
+                Apply filters
+            </button>
+
+            <a class="button"
+               href="<?php echo esc_url(
+                   admin_url(
+                       'admin.php?page=plot31a-harvests'
+                   )
+               ); ?>">
+                Reset filters
+            </a>
+
+        </form>
+
+        <p>
+            Showing
+            <?php echo esc_html( count( $records ) ); ?>
+            validated harvest records.
+        </p>
         <div style="display:flex; flex-wrap:wrap;
                     gap:16px; margin:20px 0;">
 
