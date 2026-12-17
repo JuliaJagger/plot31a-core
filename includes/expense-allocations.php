@@ -421,8 +421,17 @@ function plot31a_render_allocation_row(
                 <?php endforeach; ?>
 
             </select>
-
-        </td>
+            
+            </td>
+            
+            <td>
+            
+                <?php plot31a_render_allocation_destination_fields(
+                    $prefix,
+                    $allocation
+                ); ?>
+            
+            </td>
 
         <td>
 
@@ -606,6 +615,7 @@ function plot31a_render_allocation_editor() {
 
                     <tr>
                         <th scope="col">Destination type</th>
+                        <th scope="col">Destination</th>
                         <th scope="col">Allocation basis</th>
                         <th scope="col">Amount (£)</th>
                         <th scope="col">Notes</th>
@@ -680,6 +690,43 @@ function plot31a_render_allocation_editor() {
 
         let nextIndex = table.rows.length;
 
+        function refreshDestinationFields(row) {
+
+    const type = row.querySelector(
+        '.plot31a-allocation-type'
+    );
+
+    if (!type) {
+        return;
+    }
+
+    row.querySelectorAll(
+        '[data-allocation-destination]'
+    ).forEach(function (section) {
+
+        section.hidden =
+            section.dataset.allocationDestination
+            !== type.value;
+    });
+}
+
+Array.from(table.rows).forEach(
+    refreshDestinationFields
+);
+
+table.addEventListener('change', function (event) {
+
+    if (!event.target.matches(
+        '.plot31a-allocation-type'
+    )) {
+        return;
+    }
+
+    refreshDestinationFields(
+        event.target.closest('tr')
+    );
+});
+
         addButton.addEventListener('click', function () {
 
             const row = template.content.cloneNode(true);
@@ -697,6 +744,9 @@ function plot31a_render_allocation_editor() {
             nextIndex++;
 
             table.appendChild(row);
+            refreshDestinationFields(
+    table.lastElementChild
+);
         });
 
         table.addEventListener('click', function (event) {
@@ -718,6 +768,190 @@ function plot31a_render_allocation_editor() {
 
     })();
     </script>
+
+    <?php
+}
+/**
+ * Retrieve available allocation destinations.
+ */
+function plot31a_expense_destination_options( $type ) {
+
+    static $cache = array();
+
+    $post_types = array(
+        'feature' => 'plot31a_feature',
+        'crop_season' => 'plot31a_crop',
+        'equipment' => 'plot31a_equipment',
+    );
+
+    if ( ! isset( $post_types[ $type ] ) ) {
+        return array();
+    }
+
+    if ( isset( $cache[ $type ] ) ) {
+        return $cache[ $type ];
+    }
+
+    $posts = get_posts( array(
+        'post_type' => $post_types[ $type ],
+        'post_status' => 'publish',
+        'posts_per_page' => -1,
+        'orderby' => 'title',
+        'order' => 'ASC',
+    ) );
+
+    $options = array();
+
+    foreach ( $posts as $post ) {
+
+        $options[ $post->ID ] = $post->post_title;
+    }
+
+    natcasesort( $options );
+
+    $cache[ $type ] = $options;
+
+    return $options;
+}
+
+/**
+ * Render a destination record dropdown.
+ */
+function plot31a_render_destination_select(
+    $name,
+    $type,
+    $selected_id,
+    $label
+) {
+
+    $options = plot31a_expense_destination_options(
+        $type
+    );
+
+    ?>
+
+    <label>
+
+        <?php echo esc_html( $label ); ?>
+
+        <br>
+
+        <select name="<?php echo esc_attr( $name ); ?>"
+                style="max-width:100%;">
+
+            <option value="">Select destination</option>
+
+            <?php foreach (
+                $options as $id => $title
+            ) : ?>
+
+                <option
+                    value="<?php echo esc_attr( $id ); ?>"
+                    <?php selected( $selected_id, $id ); ?>>
+
+                    <?php echo esc_html( $title ); ?>
+
+                </option>
+
+            <?php endforeach; ?>
+
+        </select>
+
+    </label>
+
+    <?php
+}
+/**
+ * Render fields associated with each allocation type.
+ */
+function plot31a_render_allocation_destination_fields(
+    $prefix,
+    $allocation
+) {
+
+    ?>
+
+    <div data-allocation-destination="feature"
+         hidden>
+
+        <?php plot31a_render_destination_select(
+            $prefix . '[feature_id]',
+            'feature',
+            ( $allocation['type'] ?? '' ) === 'feature'
+                ? ( $allocation['target_id'] ?? '' )
+                : '',
+            'Plot feature'
+        ); ?>
+
+    </div>
+
+    <div data-allocation-destination="crop_season"
+         hidden>
+
+        <?php plot31a_render_destination_select(
+            $prefix . '[crop_id]',
+            'crop_season',
+            ( $allocation['type'] ?? '' ) === 'crop_season'
+                ? ( $allocation['target_id'] ?? '' )
+                : '',
+            'Crop'
+        ); ?>
+
+        <p>
+
+            <label>
+
+                Growing season
+
+                <br>
+
+                <input type="number"
+                       name="<?php echo esc_attr(
+                           $prefix . '[season]'
+                       ); ?>"
+                       min="1900"
+                       max="2200"
+                       placeholder="YYYY"
+                       style="width:100px;"
+                       value="<?php echo esc_attr(
+                           $allocation['season'] ?? ''
+                       ); ?>">
+
+            </label>
+
+        </p>
+
+    </div>
+
+    <div data-allocation-destination="equipment"
+         hidden>
+
+        <?php plot31a_render_destination_select(
+            $prefix . '[equipment_id]',
+            'equipment',
+            ( $allocation['type'] ?? '' ) === 'equipment'
+                ? ( $allocation['target_id'] ?? '' )
+                : '',
+            'Equipment'
+        ); ?>
+
+    </div>
+
+    <div data-allocation-destination="shared"
+         hidden>
+
+        Shared supplies — no individual
+        destination required.
+
+    </div>
+
+    <div data-allocation-destination="general"
+         hidden>
+
+        General expenditure associated
+        with the allotment.
+
+    </div>
 
     <?php
 }
