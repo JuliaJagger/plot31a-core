@@ -106,7 +106,17 @@ function plot31a_render_dashboard() {
         0,
         'planned'
     );
+$links['Plan transplanting'] =
+    plot31a_transplant_workflow_url(
+        0,
+        'planned'
+    );
 
+$links['Record transplanting'] =
+    plot31a_transplant_workflow_url(
+        0,
+        'actual'
+    );
 $links['Record planting'] =
     plot31a_planting_workflow_url(
         0,
@@ -210,8 +220,9 @@ $links['Record planting'] =
             'items' => array(
                 'Growing Planner',
                 'Plan planting',
-                'Transplanting',
                 'Record planting',
+                'Plan transplanting',
+                'Record transplanting',
                 'Crop Overview',
                 'Crop Catalogue',
                 'Crop Varieties',
