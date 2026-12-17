@@ -32,6 +32,8 @@ require_once __DIR__ . '/includes/expense-reports.php';
 require_once __DIR__ . '/includes/crop-costs.php';
 require_once __DIR__ . '/includes/crop-overview.php';
 require_once __DIR__ . '/includes/planting-workflow.php';
+require_once __DIR__ . '/includes/growing-planner.php';
+
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
@@ -205,6 +207,7 @@ $links['Record planting'] =
         'Growing' => array(
             'icon' => 'dashicons-palmtree',
             'items' => array(
+                'Growing Planner',
                 'Plan planting',
                 'Record planting',
                 'Crop Overview',
@@ -495,6 +498,7 @@ function plot31a_organise_admin_menu() {
         'Layout Editor',
 
         // Growing.
+        'Growing Planner',
         'Planting',
         'Crop Catalogue',
         'Crop Varieties',
