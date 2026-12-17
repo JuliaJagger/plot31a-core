@@ -283,11 +283,31 @@ function plot31a_render_location_assignment_table( $items ) {
 
                         <td>
 
-                            <strong>
-                                <?php echo esc_html(
-                                    $crop_name
-                                ); ?>
-                            </strong>
+<strong>
+
+    <?php if (
+        'plot31a_crop' === get_post_type( $crop_id ) &&
+        'publish' === get_post_status( $crop_id )
+    ) : ?>
+
+        <a href="<?php echo esc_url(
+            plot31a_crop_overview_url(
+                $crop_id,
+                $season
+            )
+        ); ?>">
+
+            <?php echo esc_html( $crop_name ); ?>
+
+        </a>
+
+    <?php else : ?>
+
+        <?php echo esc_html( $crop_name ); ?>
+
+    <?php endif; ?>
+
+</strong>
 
                             <?php if ( $variety_name ) : ?>
 
