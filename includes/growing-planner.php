@@ -1178,17 +1178,35 @@ function plot31a_render_annual_growing_planner( $year ) {
 
                                     <?php endif; ?>
 
-                                    <?php if (
-                                        '' === $item['end_date']
-                                    ) : ?>
+<?php if (
+    ! empty( $item['forecast_end'] )
+) : ?>
 
-                                        <br>
+    <br>
 
-                                        <small style="color:#646970;">
-                                            End not recorded
-                                        </small>
+    <small style="color:#646970;">
 
-                                    <?php endif; ?>
+        Expected clearance:
+
+        <?php echo esc_html(
+            plot31a_event_display_date(
+                $item['forecast_end']
+            )
+        ); ?>
+
+    </small>
+
+<?php elseif (
+    '' === $item['end_date']
+) : ?>
+
+    <br>
+
+    <small style="color:#646970;">
+        End not recorded
+    </small>
+
+<?php endif; ?>
 
                                 </td>
 
