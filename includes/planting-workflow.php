@@ -54,6 +54,20 @@ function plot31a_render_planting_workflow() {
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_die( 'Access denied.' );
     }
+    if ( isset( $_GET['record_clearance'] ) ) {
+
+    $assignment_id = is_string(
+        $_GET['record_clearance']
+    )
+        ? absint( $_GET['record_clearance'] )
+        : 0;
+
+    plot31a_render_record_clearance(
+        $assignment_id
+    );
+
+    return;
+}
     if ( isset( $_GET['revise_plan'] ) ) {
 
     $assignment_id = is_string(
@@ -3058,6 +3072,511 @@ function plot31a_save_plan_revision() {
     wp_safe_redirect(
         plot31a_feature_overview_url(
             $destination_id
+        )
+    );
+
+    exit;
+}
+/**
+ * Generate a record clearance link.
+ */
+function plot31a_record_clearance_url(
+    $assignment_id
+) {
+
+    return add_query_arg(
+        array(
+            'page' => 'plot31a-planting',
+            'record_clearance' => absint(
+                $assignment_id
+            ),
+        ),
+        admin_url( 'admin.php' )
+    );
+}
+
+/**
+ * Display the actual growing clearance form.
+ */
+function plot31a_render_record_clearance(
+    $assignment_id
+) {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $assignment = plot31a_get_clearance_assignment(
+        $assignment_id
+    );
+
+    if (
+        is_wp_error( $assignment ) ||
+        'active' !== $assignment['status']
+    ) {
+
+        wp_die(
+            'Select an active growing assignment.',
+            'Clearance unavailable',
+            array( 'back_link' => true )
+        );
+    }
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>Plot31a - Record clearance</h1>
+
+        <div style="
+            max-width:650px;
+            background:#fff;
+            padding:25px;
+            border:1px solid #ddd;
+            border-top:4px solid #88ad72;
+            border-radius:6px;
+        ">
+
+            <h2>
+
+                <?php echo esc_html(
+                    get_the_title(
+                        $assignment['batch_id']
+                    )
+                ); ?>
+
+            </h2>
+
+            <p>
+
+                <strong>Location:</strong>
+
+                <?php echo esc_html(
+                    get_the_title(
+                        $assignment['location_id']
+                    )
+                ); ?>
+
+            </p>
+
+            <form method="post"
+                  action="<?php echo esc_url(
+                      admin_url( 'admin-post.php' )
+                  ); ?>">
+
+                <input type="hidden"
+                       name="action"
+                       value="plot31a_save_clearance_event">
+
+                <input type="hidden"
+                       name="assignment_id"
+                       value="<?php echo esc_attr(
+                           $assignment_id
+                       ); ?>">
+
+                <?php wp_nonce_field(
+                    'plot31a_record_clearance_' .
+                    $assignment_id
+                ); ?>
+
+                <p>
+
+                    <label for="clearance_date">
+
+                        <strong>Clearance date</strong>
+
+                    </label>
+
+                </p>
+
+                <input type="text"
+                       name="clearance_date"
+                       id="clearance_date"
+                       value="<?php echo esc_attr(
+                           wp_date( 'd/m/Y' )
+                       ); ?>">
+
+                <p class="description">
+                    DD/MM/YYYY, MM/YYYY or YYYY.
+                </p>
+
+                <p>
+
+                    <label for="clearance_notes">
+
+                        <strong>Reason or notes</strong>
+
+                    </label>
+
+                </p>
+
+                <textarea
+                    id="clearance_notes"
+                    name="clearance_notes"
+                    rows="4"
+                    class="large-text"></textarea>
+
+                <p>
+
+                    <label>
+
+                        <input type="checkbox"
+                               name="confirm_clearance"
+                               value="1"
+                               required>
+
+                        All remaining plants belonging
+                        to this assignment have been removed.
+
+                    </label>
+
+                </p>
+
+                <p class="description">
+                    This completes only the selected
+                    growing assignment, not other crops
+                    occupying the same bed.
+                </p>
+
+                <p>
+
+                    <button class="button button-primary"
+                            type="submit">
+
+                        Confirm clearance
+
+                    </button>
+
+                    <a class="button"
+                       href="<?php echo esc_url(
+                           plot31a_feature_overview_url(
+                               $assignment['location_id']
+                           )
+                       ); ?>">
+
+                        Cancel
+
+                    </a>
+
+                </p>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <?php
+}
+
+/**
+ * Record actual clearance.
+ */
+add_action(
+    'admin_post_plot31a_save_clearance_event',
+    'plot31a_save_clearance_event'
+);
+
+function plot31a_save_clearance_event() {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'POST' !== $_SERVER['REQUEST_METHOD']
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $assignment_id = isset(
+        $_POST['assignment_id']
+    ) && is_string(
+        $_POST['assignment_id']
+    )
+        ? absint( $_POST['assignment_id'] )
+        : 0;
+
+    check_admin_referer(
+        'plot31a_record_clearance_' .
+        $assignment_id
+    );
+
+    if (
+        '1' !== ( $_POST['confirm_clearance'] ?? '' )
+    ) {
+
+        wp_die(
+            'Confirm that all remaining plants have been removed.'
+        );
+    }
+
+    if (
+        ! isset( $_POST['clearance_date'] ) ||
+        ! is_string( $_POST['clearance_date'] ) ||
+        ! isset( $_POST['clearance_notes'] ) ||
+        ! is_string( $_POST['clearance_notes'] )
+    ) {
+        wp_die( 'Invalid clearance information.' );
+    }
+
+    $date = plot31a_event_date_to_storage(
+        sanitize_text_field(
+            wp_unslash(
+                $_POST['clearance_date']
+            )
+        )
+    );
+
+    $notes = sanitize_textarea_field(
+        wp_unslash(
+            $_POST['clearance_notes']
+        )
+    );
+
+    if (
+        false === $date ||
+        ! plot31a_event_valid_date( $date ) ||
+        (
+            '' !== $date &&
+            strcmp(
+                $date,
+                substr(
+                    wp_date( 'Y-m-d' ),
+                    0,
+                    strlen( $date )
+                )
+            ) > 0
+        )
+    ) {
+
+        wp_die(
+            'Enter a valid clearance date that is not in the future.',
+            'Invalid date',
+            array( 'back_link' => true )
+        );
+    }
+
+    /*
+     * Prevent simultaneous movements or clearance.
+     */
+    $lock = 'plot31a_transplant_lock_' .
+        $assignment_id;
+
+    if ( ! add_option(
+        $lock,
+        time(),
+        '',
+        false
+    ) ) {
+
+        wp_die(
+            'The assignment is already being processed.'
+        );
+    }
+
+    $event_id = 0;
+    $error = '';
+
+    try {
+
+        $assignment =
+            plot31a_get_clearance_assignment(
+                $assignment_id
+            );
+
+        if (
+            is_wp_error( $assignment ) ||
+            'active' !== $assignment['status']
+        ) {
+
+            throw new RuntimeException(
+                'The selected growing assignment is no longer active.'
+            );
+        }
+
+        if ( ! empty( $assignment['end_event_id'] ) ) {
+
+            throw new RuntimeException(
+                'This assignment already has an ending event. ' .
+                'Review the existing ending plan before recording clearance.'
+            );
+        }
+
+        /*
+         * Protect dependent planned growing activities.
+         */
+        $dependent_events = get_posts( array(
+            'post_type' => 'plot31a_event',
+            'post_status' => 'publish',
+            'posts_per_page' => -1,
+            'fields' => 'ids',
+            'meta_key' =>
+                '_plot31a_event_source_assignment_id',
+            'meta_value' => $assignment_id,
+        ) );
+
+        foreach ( $dependent_events as $dependent_id ) {
+
+            if ( 'planned' === get_post_meta(
+                $dependent_id,
+                '_plot31a_event_state',
+                true
+            ) ) {
+
+                throw new RuntimeException(
+                    'Review planned activities using these plants ' .
+                    'before clearing the assignment.'
+                );
+            }
+        }
+
+        if ( plot31a_plan_date_before(
+            $date,
+            $assignment['start_date']
+        ) ) {
+
+            throw new RuntimeException(
+                'Clearance cannot precede planting.'
+            );
+        }
+
+        /*
+         * Create a new clearance event.
+         */
+        $result = wp_insert_post(
+            wp_slash( array(
+                'post_type' => 'plot31a_event',
+                'post_status' => 'draft',
+                'post_title' =>
+                    'Cleared — ' .
+                    get_the_title(
+                        $assignment['batch_id']
+                    ) .
+                    ' — ' .
+                    get_the_title(
+                        $assignment['location_id']
+                    ),
+                'post_content' => $notes,
+                'meta_input' => array(
+
+                    '_plot31a_event_batch_id' =>
+                        $assignment['batch_id'],
+
+                    '_plot31a_event_type' =>
+                        'cleared',
+
+                    '_plot31a_event_state' =>
+                        'actual',
+
+                    '_plot31a_event_date' =>
+                        $date,
+
+                    '_plot31a_event_quantity' =>
+                        '',
+
+                    '_plot31a_event_unit' =>
+                        '',
+
+                    '_plot31a_event_from_id' =>
+                        $assignment['location_id'],
+
+                    '_plot31a_event_to_id' => 0,
+
+                    '_plot31a_event_source_assignment_id' =>
+                        $assignment_id,
+
+                    '_plot31a_event_source_scope' =>
+                        'whole',
+                ),
+            ) ),
+            true
+        );
+
+        if ( is_wp_error( $result ) || ! $result ) {
+
+            throw new RuntimeException(
+                'The clearance event could not be created.'
+            );
+        }
+
+        $event_id = (int) $result;
+
+        $result = wp_update_post(
+            array(
+                'ID' => $event_id,
+                'post_status' => 'publish',
+            ),
+            true
+        );
+
+        if (
+            is_wp_error( $result ) ||
+            'publish' !== get_post_status(
+                $event_id
+            )
+        ) {
+
+            throw new RuntimeException(
+                'The clearance event could not be published.'
+            );
+        }
+
+        plot31a_end_assignment_for_saved_event(
+            $event_id
+        );
+
+        $updated =
+            plot31a_assignment_get_details(
+                $assignment_id
+            );
+
+        if (
+            is_wp_error( $updated ) ||
+            'completed' !== $updated['status'] ||
+            (int) $updated['end_event_id'] !==
+                $event_id
+        ) {
+
+            throw new RuntimeException(
+                'The growing assignment could not be completed.'
+            );
+        }
+
+    } catch ( Throwable $exception ) {
+
+        $error =
+            $exception instanceof RuntimeException
+                ? $exception->getMessage()
+                : 'An unexpected clearance error occurred.';
+
+        if ( $event_id && get_post( $event_id ) ) {
+
+            if ( ! wp_delete_post(
+                $event_id,
+                true
+            ) ) {
+
+                $error .=
+                    ' Automatic cleanup was incomplete. ' .
+                    'Review the growing records.';
+            }
+        }
+
+    } finally {
+
+        delete_option( $lock );
+    }
+
+    if ( '' !== $error ) {
+
+        wp_die(
+            esc_html( $error ),
+            'Clearance not saved',
+            array( 'back_link' => true )
+        );
+    }
+
+    wp_safe_redirect(
+        plot31a_feature_overview_url(
+            $assignment['location_id']
         )
     );
 
