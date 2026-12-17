@@ -374,17 +374,37 @@ function plot31a_render_crop_costs() {
 
                         <tr>
 
-                            <td>
+<td>
+    <strong>
 
-                                <strong>
+        <?php if (
+            'plot31a_crop' === get_post_type( $record['crop_id'] ) &&
+            'publish' === get_post_status( $record['crop_id'] )
+        ) : ?>
 
-                                    <?php echo esc_html(
-                                        $record['label']
-                                    ); ?>
+            <a href="<?php echo esc_url(
+                plot31a_crop_overview_url(
+                    $record['crop_id'],
+                    $record['season']
+                )
+            ); ?>">
 
-                                </strong>
+                <?php echo esc_html(
+                    $record['label']
+                ); ?>
 
-                            </td>
+            </a>
+
+        <?php else : ?>
+
+            <?php echo esc_html(
+                $record['label']
+            ); ?>
+
+        <?php endif; ?>
+
+    </strong>
+</td>
 
                             <?php foreach (
                                 $columns as $key => $label
