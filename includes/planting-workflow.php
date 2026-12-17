@@ -54,6 +54,20 @@ function plot31a_render_planting_workflow() {
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_die( 'Access denied.' );
     }
+    if ( isset( $_GET['revise_plan'] ) ) {
+
+    $assignment_id = is_string(
+        $_GET['revise_plan']
+    )
+        ? absint( $_GET['revise_plan'] )
+        : 0;
+
+    plot31a_render_plan_revision(
+        $assignment_id
+    );
+
+    return;
+}
     if ( isset( $_GET['edit_clearance'] ) ) {
 
     $assignment_id = is_string(
@@ -2348,6 +2362,702 @@ function plot31a_save_clearance() {
     wp_safe_redirect(
         plot31a_feature_overview_url(
             $assignment['location_id']
+        )
+    );
+
+    exit;
+}
+/**
+ * Generate a plan revision URL.
+ */
+function plot31a_plan_revision_url( $assignment_id ) {
+
+    return add_query_arg(
+        array(
+            'page' => 'plot31a-planting',
+            'revise_plan' => absint(
+                $assignment_id
+            ),
+        ),
+        admin_url( 'admin.php' )
+    );
+}
+
+/**
+ * Compare dates at their common known precision.
+ */
+function plot31a_plan_date_before( $a, $b ) {
+
+    if ( '' === $a || '' === $b ) {
+        return false;
+    }
+
+    $precision = min(
+        strlen( $a ),
+        strlen( $b )
+    );
+
+    return strcmp(
+        substr( $a, 0, $precision ),
+        substr( $b, 0, $precision )
+    ) < 0;
+}
+
+/**
+ * Display the plan revision form.
+ */
+function plot31a_render_plan_revision(
+    $assignment_id
+) {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $details = plot31a_get_planned_planting(
+        $assignment_id
+    );
+
+    if ( is_wp_error( $details ) ) {
+
+        wp_die(
+            esc_html(
+                $details->get_error_message()
+            )
+        );
+    }
+
+    $event = $details['event'];
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>Plot31a - Revise plan</h1>
+
+        <div style="
+            max-width:650px;
+            background:#fff;
+            border:1px solid #ddd;
+            border-top:4px solid #88ad72;
+            border-radius:6px;
+            padding:25px;
+        ">
+
+            <h2>
+
+                <?php echo esc_html(
+                    get_the_title(
+                        $event['batch_id']
+                    )
+                ); ?>
+
+            </h2>
+
+            <p>
+
+                <strong>Destination:</strong>
+
+                <?php echo esc_html(
+                    get_the_title(
+                        $event['to_id']
+                    )
+                ); ?>
+
+            </p>
+
+            <p>
+
+                <?php echo esc_html(
+                    ucfirst( $event['type'] )
+                ); ?>
+
+                — Planned
+
+            </p>
+
+            <form method="post"
+                  action="<?php echo esc_url(
+                      admin_url( 'admin-post.php' )
+                  ); ?>">
+
+                <input type="hidden"
+                       name="action"
+                       value="plot31a_save_plan_revision">
+
+                <input type="hidden"
+                       name="assignment_id"
+                       value="<?php echo esc_attr(
+                           $assignment_id
+                       ); ?>">
+
+                <?php wp_nonce_field(
+                    'plot31a_revise_plan_' .
+                    $assignment_id
+                ); ?>
+
+                <p>
+
+                    <label for="revised_date">
+
+                        <strong>Planned date</strong>
+
+                    </label>
+
+                </p>
+
+                <input type="text"
+                       id="revised_date"
+                       name="revised_date"
+                       value="<?php echo esc_attr(
+                           plot31a_event_display_date(
+                               $event['date']
+                           )
+                       ); ?>"
+                       placeholder="DD/MM/YYYY">
+
+                <p class="description">
+                    Enter DD/MM/YYYY, MM/YYYY or YYYY.
+                    Leave blank to make the activity undated.
+                </p>
+
+                <p>
+
+                    <button type="submit"
+                            name="revision"
+                            value="reschedule"
+                            class="button button-primary">
+
+                        Save revised date
+
+                    </button>
+
+                    <button type="submit"
+                            name="revision"
+                            value="cancel"
+                            class="button">
+
+                        Cancel planned activity
+
+                    </button>
+
+                    <a class="button"
+                       href="<?php echo esc_url(
+                           plot31a_feature_overview_url(
+                               $event['to_id']
+                           )
+                       ); ?>">
+
+                        Back
+
+                    </a>
+
+                </p>
+
+                <p class="description">
+                    Cancelling retains the record for
+                    historical reference.
+                </p>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <?php
+}
+
+/**
+ * Reschedule or cancel an existing planned activity.
+ */
+add_action(
+    'admin_post_plot31a_save_plan_revision',
+    'plot31a_save_plan_revision'
+);
+
+function plot31a_save_plan_revision() {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'POST' !== $_SERVER['REQUEST_METHOD']
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $assignment_id = isset(
+        $_POST['assignment_id']
+    ) && is_string(
+        $_POST['assignment_id']
+    )
+        ? absint( $_POST['assignment_id'] )
+        : 0;
+
+    check_admin_referer(
+        'plot31a_revise_plan_' .
+        $assignment_id
+    );
+
+    $revision = isset( $_POST['revision'] ) &&
+        is_string( $_POST['revision'] )
+        ? sanitize_key( $_POST['revision'] )
+        : '';
+
+    if ( ! in_array(
+        $revision,
+        array( 'reschedule', 'cancel' ),
+        true
+    ) ) {
+        wp_die( 'Invalid revision request.' );
+    }
+
+    $lock = 'plot31a_completion_lock_' .
+        $assignment_id;
+
+    if ( ! add_option(
+        $lock,
+        time(),
+        '',
+        false
+    ) ) {
+        wp_die(
+            'This planned activity is already being processed.'
+        );
+    }
+
+    $error = '';
+    $event_id = 0;
+    $changed = false;
+    $source_link_removed = false;
+    $source_id = 0;
+    $old_date = '';
+    $destination_id = 0;
+
+    try {
+
+        $details = plot31a_get_planned_planting(
+            $assignment_id
+        );
+
+        if ( is_wp_error( $details ) ) {
+
+            throw new RuntimeException(
+                $details->get_error_message()
+            );
+        }
+
+        $assignment = $details['assignment'];
+        $event = $details['event'];
+
+        $event_id = (int)
+            $assignment['start_event_id'];
+
+        $destination_id = (int)
+            $event['to_id'];
+
+        $old_date = $event['date'];
+
+        $new_date = $old_date;
+
+        if ( 'reschedule' === $revision ) {
+
+            if (
+                ! isset( $_POST['revised_date'] ) ||
+                ! is_string( $_POST['revised_date'] )
+            ) {
+
+                throw new RuntimeException(
+                    'Invalid revised date.'
+                );
+            }
+
+            $new_date =
+                plot31a_event_date_to_storage(
+                    sanitize_text_field(
+                        wp_unslash(
+                            $_POST['revised_date']
+                        )
+                    )
+                );
+
+            if (
+                false === $new_date ||
+                ! plot31a_event_valid_date(
+                    $new_date
+                )
+            ) {
+
+                throw new RuntimeException(
+                    'Enter a valid revised date.'
+                );
+            }
+        }
+
+        /*
+         * Protect any linked ending event.
+         */
+        if (
+            'cancel' === $revision &&
+            ! empty( $assignment['end_event_id'] ) &&
+            'cancelled' !== get_post_meta(
+                $assignment['end_event_id'],
+                '_plot31a_event_state',
+                true
+            )
+        ) {
+
+            throw new RuntimeException(
+                'This planting has a dependent ending activity. ' .
+                'Cancel that activity first.'
+            );
+        }
+
+        if ( 'reschedule' === $revision ) {
+
+            $candidate = $event;
+            $candidate['date'] = $new_date;
+
+            $validation =
+                plot31a_assignment_validate_end(
+                    absint(
+                        $assignment['end_event_id']
+                    ),
+                    $candidate,
+                    $event_id
+                );
+
+            if ( is_wp_error( $validation ) ) {
+
+                throw new RuntimeException(
+                    $validation->get_error_message()
+                );
+            }
+
+            $forecast = (string) get_post_meta(
+                $assignment_id,
+                '_plot31a_assignment_expected_clearance',
+                true
+            );
+
+            if ( plot31a_plan_date_before(
+                $forecast,
+                $new_date
+            ) ) {
+
+                throw new RuntimeException(
+                    'Amend the expected clearance date before ' .
+                    'moving the planting beyond it.'
+                );
+            }
+        }
+
+        /*
+         * Protect activities that depend on these plants.
+         */
+        $dependent_events = get_posts( array(
+            'post_type' => 'plot31a_event',
+            'post_status' => 'publish',
+            'posts_per_page' => -1,
+            'fields' => 'ids',
+            'meta_key' =>
+                '_plot31a_event_source_assignment_id',
+            'meta_value' => $assignment_id,
+        ) );
+
+        foreach ( $dependent_events as $dependent_id ) {
+
+            if ( 'cancelled' === get_post_meta(
+                $dependent_id,
+                '_plot31a_event_state',
+                true
+            ) ) {
+
+                continue;
+            }
+
+            $dependent = plot31a_event_data(
+                $dependent_id
+            );
+
+            if (
+                is_wp_error( $dependent ) ||
+                'cancel' === $revision ||
+                plot31a_plan_date_before(
+                    $dependent['date'],
+                    $new_date
+                )
+            ) {
+
+                throw new RuntimeException(
+                    'Review dependent transplanting or other ' .
+                    'growing activities before revising this plan.'
+                );
+            }
+        }
+
+        /*
+         * Protect the source of a planned transplant.
+         */
+        $whole_transplant = false;
+
+        if ( 'transplanted' === $event['type'] ) {
+
+            $source_id = absint(
+                get_post_meta(
+                    $event_id,
+                    '_plot31a_event_source_assignment_id',
+                    true
+                )
+            );
+
+            $source =
+                plot31a_get_clearance_assignment(
+                    $source_id
+                );
+
+            if (
+                is_wp_error( $source ) ||
+                (int) $source['batch_id'] !==
+                    (int) $event['batch_id'] ||
+                (int) $source['location_id'] !==
+                    (int) $event['from_id']
+            ) {
+
+                throw new RuntimeException(
+                    'The original growing source requires review.'
+                );
+            }
+
+            if (
+                'reschedule' === $revision &&
+                plot31a_plan_date_before(
+                    $new_date,
+                    $source['start_date']
+                )
+            ) {
+
+                throw new RuntimeException(
+                    'Transplanting cannot precede the source planting.'
+                );
+            }
+
+            $whole_transplant =
+                'whole' === get_post_meta(
+                    $event_id,
+                    '_plot31a_event_source_scope',
+                    true
+                );
+
+            if (
+                $whole_transplant &&
+                (
+                    (int) $source['end_event_id'] !==
+                        $event_id ||
+                    $event_id !== absint(
+                        get_post_meta(
+                            $source_id,
+                            '_plot31a_assignment_auto_end_event_id',
+                            true
+                        )
+                    )
+                )
+            ) {
+
+                throw new RuntimeException(
+                    'The planned source ending requires review.'
+                );
+            }
+        }
+
+        /*
+         * Update the existing event.
+         */
+        $key = 'reschedule' === $revision
+            ? '_plot31a_event_date'
+            : '_plot31a_event_state';
+
+        $value = 'reschedule' === $revision
+            ? $new_date
+            : 'cancelled';
+
+        update_post_meta(
+            $event_id,
+            $key,
+            $value
+        );
+
+        $changed = true;
+
+        if ( $value !== get_post_meta(
+            $event_id,
+            $key,
+            true
+        ) ) {
+
+            throw new RuntimeException(
+                'The revised plan could not be saved.'
+            );
+        }
+
+        /*
+         * Release a cancelled whole-transplant plan
+         * from the source location.
+         */
+        if (
+            'cancel' === $revision &&
+            $whole_transplant
+        ) {
+
+            $source_link_removed = true;
+
+            delete_post_meta(
+                $source_id,
+                '_plot31a_assignment_end_event_id',
+                $event_id
+            );
+
+            delete_post_meta(
+                $source_id,
+                '_plot31a_assignment_auto_end_event_id',
+                $event_id
+            );
+
+            if (
+                absint(
+                    get_post_meta(
+                        $source_id,
+                        '_plot31a_assignment_end_event_id',
+                        true
+                    )
+                ) ||
+                absint(
+                    get_post_meta(
+                        $source_id,
+                        '_plot31a_assignment_auto_end_event_id',
+                        true
+                    )
+                )
+            ) {
+
+                throw new RuntimeException(
+                    'The planned source ending could not be removed.'
+                );
+            }
+        }
+
+        /*
+         * Verify the updated relationships.
+         */
+        $updated = plot31a_assignment_get_details(
+            $assignment_id
+        );
+
+        $expected_status =
+            'cancel' === $revision
+                ? 'cancelled'
+                : 'planned';
+
+        if (
+            is_wp_error( $updated ) ||
+            $updated['status'] !== $expected_status
+        ) {
+
+            throw new RuntimeException(
+                'The revised assignment failed validation.'
+            );
+        }
+
+        if ( $source_id ) {
+
+            $updated_source =
+                plot31a_assignment_get_details(
+                    $source_id
+                );
+
+            if (
+                is_wp_error( $updated_source ) ||
+                $updated_source['status'] !==
+                    $source['status']
+            ) {
+
+                throw new RuntimeException(
+                    'The revised source assignment failed validation.'
+                );
+            }
+        }
+
+    } catch ( Throwable $exception ) {
+
+        $error =
+            $exception instanceof RuntimeException
+                ? $exception->getMessage()
+                : 'An unexpected plan revision error occurred.';
+
+        if ( $changed ) {
+
+            update_post_meta(
+                $event_id,
+                '_plot31a_event_date',
+                $old_date
+            );
+
+            update_post_meta(
+                $event_id,
+                '_plot31a_event_state',
+                'planned'
+            );
+        }
+
+        if ( $source_link_removed ) {
+
+            update_post_meta(
+                $source_id,
+                '_plot31a_assignment_end_event_id',
+                $event_id
+            );
+
+            update_post_meta(
+                $source_id,
+                '_plot31a_assignment_auto_end_event_id',
+                $event_id
+            );
+        }
+
+        if ( $changed && (
+            $old_date !== get_post_meta(
+                $event_id,
+                '_plot31a_event_date',
+                true
+            ) ||
+            'planned' !== get_post_meta(
+                $event_id,
+                '_plot31a_event_state',
+                true
+            )
+        ) ) {
+
+            $error .=
+                ' Automatic restoration was incomplete. ' .
+                'Review the relevant growing records.';
+        }
+
+    } finally {
+
+        delete_option( $lock );
+    }
+
+    if ( '' !== $error ) {
+
+        wp_die(
+            esc_html( $error ),
+            'Plan not revised',
+            array( 'back_link' => true )
+        );
+    }
+
+    wp_safe_redirect(
+        plot31a_feature_overview_url(
+            $destination_id
         )
     );
 
