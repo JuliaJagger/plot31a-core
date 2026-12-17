@@ -1,0 +1,84 @@
+name: Plot31a Code Consistency
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  file-fingerprints:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Retrieve repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Generate file fingerprints
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import pathlib
+          import subprocess
+
+          extensions = {
+              ".php", ".css", ".js",
+              ".json", ".svg", ".mjs", ".map"
+          }
+
+          files = subprocess.check_output(
+              ["git", "ls-files", "-z"]
+          ).decode().split("\0")
+
+          lines = []
+
+          for name in sorted(files):
+              if not name:
+                  continue
+
+              path = pathlib.Path(name)
+
+              if path.suffix.lower() not in extensions:
+                  continue
+
+              if any(
+                  part in {".github", ".git"}
+                  for part in path.parts
+              ):
+                  continue
+
+              raw = path.read_bytes()
+
+              normalised = raw.replace(
+                  b"\r\n", b"\n"
+              ).replace(
+                  b"\r", b"\n"
+              )
+
+              exact = hashlib.sha256(raw).hexdigest()
+              normal = hashlib.sha256(normalised).hexdigest()
+
+              lines.append(
+                  f"{name} | {exact} | {normal}"
+              )
+
+          report = "\n".join(lines)
+
+          print(report)
+          print(f"\nTotal files: {len(lines)}")
+
+          with open(
+              os.environ["GITHUB_STEP_SUMMARY"],
+              "a"
+          ) as summary:
+              summary.write(
+                  "# Plot31a Code Consistency\n\n"
+                  "```text\n" +
+                  report +
+                  f"\n\nTotal files: {len(lines)}\n"
+                  "```\n"
+              )
+          PY
