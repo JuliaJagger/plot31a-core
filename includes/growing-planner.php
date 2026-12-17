@@ -1362,3 +1362,367 @@ function plot31a_render_annual_growing_planner( $year ) {
 
     <?php
 }
+/**
+ * Render upcoming and overdue activities
+ * on the Plot31a dashboard.
+ */
+function plot31a_render_dashboard_activities() {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    $today = wp_date( 'Y-m-d' );
+    $period = wp_date( 'Y-m' );
+
+    $result = plot31a_get_planner_activities();
+
+    $due = array();
+    $overdue = array();
+    $unscheduled = array();
+
+    foreach ( $result['records'] as $record ) {
+
+        if ( 'planned' !== $record['state'] ) {
+            continue;
+        }
+
+        $bounds = plot31a_timeline_date_bounds(
+            $record['date']
+        );
+
+        /*
+         * Only mark an approximate date overdue
+         * once its entire possible range has passed.
+         */
+        if (
+            $bounds &&
+            $bounds[1] < $today
+        ) {
+
+            $overdue[] = $record;
+
+            continue;
+        }
+
+        /*
+         * Undated or year-only activities.
+         */
+        if (
+            ! $bounds ||
+            strlen( $record['date'] ) === 4
+        ) {
+
+            $unscheduled[] = $record;
+
+            continue;
+        }
+
+        /*
+         * Remaining activities due this month.
+         */
+        if (
+            substr(
+                $record['date'],
+                0,
+                7
+            ) === $period
+        ) {
+
+            $due[] = $record;
+        }
+    }
+
+    ?>
+
+    <div style="
+        max-width:1100px;
+        margin:25px 0;
+    ">
+
+        <h2>Growing activities</h2>
+
+        <div style="
+            display:grid;
+            grid-template-columns:
+                repeat(auto-fit,minmax(280px,1fr));
+            gap:20px;
+        ">
+
+            <?php
+
+            plot31a_render_dashboard_activity_card(
+                'Due this month',
+                $due,
+                '#88ad72'
+            );
+
+            plot31a_render_dashboard_activity_card(
+                'Overdue',
+                $overdue,
+                '#d49a46'
+            );
+
+            plot31a_render_dashboard_activity_card(
+                'Requires scheduling',
+                $unscheduled,
+                '#a9c4d6'
+            );
+
+            ?>
+
+        </div>
+
+        <p>
+
+            <a class="button"
+               href="<?php echo esc_url(
+                   plot31a_planner_view_url(
+                       'activities',
+                       (int) wp_date( 'Y' )
+                   )
+               ); ?>">
+
+                Open Growing Planner
+
+            </a>
+
+        </p>
+
+    </div>
+
+    <?php
+}
+
+/**
+ * Render an individual dashboard activity card.
+ */
+function plot31a_render_dashboard_activity_card(
+    $heading,
+    $records,
+    $colour
+) {
+
+    $types = plot31a_event_types();
+    $units = plot31a_event_units();
+
+    ?>
+
+    <section style="
+        background:#fff;
+        padding:20px;
+        border:1px solid #ddd;
+        border-top:4px solid <?php
+            echo esc_attr(
+                sanitize_hex_color( $colour )
+            );
+        ?>;
+        border-radius:6px;
+    ">
+
+        <h3 style="margin-top:0;">
+
+            <?php echo esc_html( $heading ); ?>
+
+        </h3>
+
+        <p style="
+            font-size:26px;
+            font-weight:bold;
+            margin:12px 0;
+        ">
+
+            <?php echo esc_html(
+                count( $records )
+            ); ?>
+
+        </p>
+
+        <?php if ( empty( $records ) ) : ?>
+
+            <p class="description">
+                No outstanding activities.
+            </p>
+
+        <?php else : ?>
+
+            <div style="
+                max-height:280px;
+                overflow-y:auto;
+            ">
+
+                <?php foreach (
+                    $records as $record
+                ) :
+
+                    $crop = $record['crop_id']
+                        ? get_the_title(
+                            $record['crop_id']
+                        )
+                        : 'Unknown crop';
+
+                    $location_id =
+                        $record['to_id'] ?:
+                        $record['from_id'];
+
+                    $assignment_id =
+                        plot31a_assignment_find_for_event(
+                            $record['event_id']
+                        );
+
+                    $can_complete =
+                        $assignment_id &&
+                        ! is_wp_error(
+                            plot31a_get_planned_planting(
+                                $assignment_id
+                            )
+                        );
+
+                    ?>
+
+                    <div style="
+                        border-top:1px solid #eee;
+                        padding:12px 0;
+                    ">
+
+                        <strong>
+
+                            <?php echo esc_html(
+                                ( $types[
+                                    $record['type']
+                                ][0] ?? $record['type'] ) .
+                                ' — ' . $crop
+                            ); ?>
+
+                        </strong>
+
+                        <?php if (
+                            $record['variety_id']
+                        ) : ?>
+
+                            <div>
+
+                                <?php echo esc_html(
+                                    get_the_title(
+                                        $record['variety_id']
+                                    )
+                                ); ?>
+
+                            </div>
+
+                        <?php endif; ?>
+
+                        <div class="description">
+
+                            <?php if (
+                                $location_id
+                            ) : ?>
+
+                                <a href="<?php
+                                    echo esc_url(
+                                        plot31a_feature_overview_url(
+                                            $location_id
+                                        )
+                                    );
+                                ?>">
+
+                                    <?php echo esc_html(
+                                        get_the_title(
+                                            $location_id
+                                        )
+                                    ); ?>
+
+                                </a>
+
+                                —
+
+                            <?php endif; ?>
+
+                            <?php echo esc_html(
+                                plot31a_event_display_date(
+                                    $record['date']
+                                ) ?: 'Date not specified'
+                            ); ?>
+
+                        </div>
+
+                        <?php if (
+                            '' !== $record['quantity']
+                        ) : ?>
+
+                            <div class="description">
+
+                                <?php echo esc_html(
+                                    $record['quantity'] .
+                                    ' ' .
+                                    ( $units[
+                                        $record['unit']
+                                    ] ?? '' )
+                                ); ?>
+
+                            </div>
+
+                        <?php endif; ?>
+
+                        <div style="margin-top:7px;">
+
+                            <?php if (
+                                $can_complete
+                            ) : ?>
+
+                                <a href="<?php
+                                    echo esc_url(
+                                        plot31a_planting_completion_url(
+                                            $assignment_id
+                                        )
+                                    );
+                                ?>">
+
+                                    Mark as actual
+
+                                </a>
+
+                                &nbsp;|&nbsp;
+
+                                <a href="<?php
+                                    echo esc_url(
+                                        plot31a_plan_revision_url(
+                                            $assignment_id
+                                        )
+                                    );
+                                ?>">
+
+                                    Revise plan
+
+                                </a>
+
+                            <?php else : ?>
+
+                                <a href="<?php
+                                    echo esc_url(
+                                        get_edit_post_link(
+                                            $record['event_id']
+                                        )
+                                    );
+                                ?>">
+
+                                    Edit activity
+
+                                </a>
+
+                            <?php endif; ?>
+
+                        </div>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            </div>
+
+        <?php endif; ?>
+
+    </section>
+
+    <?php
+}
