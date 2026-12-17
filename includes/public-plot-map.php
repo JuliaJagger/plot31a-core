@@ -172,7 +172,20 @@ function plot31a_render_public_map() {
 
         </div>
 
-        <?php plot31a_map_label_script(); ?>
+<?php
+
+wp_enqueue_script(
+    'plot31a-map-labels',
+    plugins_url(
+        'assets/js/map-labels.js',
+        dirname( __DIR__ ) . '/plot31a-core.php'
+    ),
+    array(),
+    '1.0.0',
+    true
+);
+
+?>
 
         <h3>Construction status</h3>
 
