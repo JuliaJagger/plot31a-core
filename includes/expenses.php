@@ -450,3 +450,95 @@ function plot31a_purchase_validation_notice() {
 
     <?php
 }
+/**
+ * Custom columns for the Purchases list.
+ */
+add_filter(
+    'manage_plot31a_purchase_posts_columns',
+    'plot31a_purchase_columns'
+);
+
+function plot31a_purchase_columns( $columns ) {
+
+    return array(
+        'cb' => $columns['cb'],
+        'title' => 'Purchase',
+        'purchase_date' => 'Purchase date',
+        'supplier' => 'Supplier',
+        'total_paid' => 'Total paid',
+        'reference' => 'Reference',
+    );
+}
+
+/**
+ * Display custom Purchase list columns.
+ */
+add_action(
+    'manage_plot31a_purchase_posts_custom_column',
+    'plot31a_purchase_column_content',
+    10,
+    2
+);
+
+function plot31a_purchase_column_content(
+    $column,
+    $post_id
+) {
+
+    if ( 'purchase_date' === $column ) {
+
+        $date = get_post_meta(
+            $post_id,
+            '_plot31a_purchase_date',
+            true
+        );
+
+        echo esc_html(
+            plot31a_event_display_date( $date )
+            ?: 'Unknown'
+        );
+
+    } elseif ( 'supplier' === $column ) {
+
+        $supplier = get_post_meta(
+            $post_id,
+            '_plot31a_purchase_supplier',
+            true
+        );
+
+        echo esc_html(
+            '' !== $supplier
+                ? $supplier
+                : 'Not recorded'
+        );
+
+    } elseif ( 'total_paid' === $column ) {
+
+        $total = get_post_meta(
+            $post_id,
+            '_plot31a_purchase_total_pence',
+            true
+        );
+
+        echo esc_html(
+            '' !== $total
+                ? '£' .
+                    plot31a_expense_pence_to_amount( $total )
+                : 'Not recorded'
+        );
+
+    } elseif ( 'reference' === $column ) {
+
+        $reference = get_post_meta(
+            $post_id,
+            '_plot31a_purchase_reference',
+            true
+        );
+
+        echo esc_html(
+            '' !== $reference
+                ? $reference
+                : '—'
+        );
+    }
+}
