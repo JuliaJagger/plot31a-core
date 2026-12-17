@@ -815,7 +815,27 @@ if (
                 View assignment
         
             </a>
-        
+
+<?php if (
+    'plot31a_crop' === get_post_type( $crop_id ) &&
+    'publish' === get_post_status( $crop_id )
+) : ?>
+
+    <br>
+
+    <a href="<?php echo esc_url(
+        plot31a_crop_overview_url(
+            $crop_id,
+            get_post_meta(
+                $item['batch_id'],
+                '_plot31a_batch_season',
+                true
+            )
+        )
+    ); ?>">View crop</a>
+
+<?php endif; ?>
+            
         </div>
 
 
