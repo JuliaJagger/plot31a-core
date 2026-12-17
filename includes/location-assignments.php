@@ -669,6 +669,7 @@ function plot31a_assignment_end_types() {
         'transplanted',
         'given_away',
         'loss',
+        'harvested',
     );
 }
 
@@ -718,7 +719,50 @@ function plot31a_assignment_validate_end(
             'The ending event must relate to the same batch and location.'
         );
     }
-
+    /*
+     * A harvest may only end its own source assignment
+     * when the entire occupied growing space is released.
+     */
+    if ( 'harvested' === $end['type'] ) {
+    
+        $source_id = absint(
+            get_post_meta(
+                $end_id,
+                '_plot31a_event_source_assignment_id',
+                true
+            )
+        );
+    
+        $scope = get_post_meta(
+            $end_id,
+            '_plot31a_event_source_scope',
+            true
+        );
+    
+        if (
+            'whole' !== $scope ||
+            ! $source_id ||
+            'plot31a_assignment' !== get_post_type(
+                $source_id
+            ) ||
+            'publish' !== get_post_status(
+                $source_id
+            ) ||
+            absint(
+                get_post_meta(
+                    $source_id,
+                    '_plot31a_assignment_start_event_id',
+                    true
+                )
+            ) !== absint( $start_id )
+        ) {
+    
+            return new WP_Error(
+                'invalid_harvest_ending',
+                'Only a whole-assignment harvest can end its own source assignment.'
+            );
+        }
+    }
     if (
         in_array(
             $end['type'],
@@ -1961,6 +2005,17 @@ function plot31a_auto_end_assignment( $event_id ) {
     $desired_id = 'whole' === $scope
         ? $source_id
         : 0;
+    
+    /*
+     * A cancelled harvest must not retain an automatic
+     * ending relationship.
+     */
+    if (
+        'harvested' === $event['type'] &&
+        'cancelled' === $event['state']
+    ) {
+        $desired_id = 0;
+    }
 
     $messages = array();
 
