@@ -1,7 +1,935 @@
 <?php
 /**
  * Plot31a - Expense Cost Allocations.
+ */<?php
+/**
+ * Plot31a - Individual Expense Items.
  */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Available expense categories.
+ */
+function plot31a_expense_categories() {
+
+    return array(
+        'seeds_plants' => 'Seeds and planting stock',
+        'compost_soil' => 'Compost and soil',
+        'growing_supplies' => 'Growing supplies',
+        'construction_materials' => 'Construction materials',
+        'fixings' => 'Fixings',
+        'paint' => 'Paint and wood treatment',
+        'covers_protection' => 'Covers and protection',
+        'tools_equipment' => 'Tools and equipment',
+        'water_irrigation' => 'Water and irrigation',
+        'maintenance' => 'Maintenance materials',
+        'rent_fees' => 'Rent and fees',
+        'other' => 'Other',
+    );
+}
+
+/**
+ * Register the Expense Items box.
+ */
+add_action(
+    'add_meta_boxes_plot31a_purchase',
+    'plot31a_add_expense_items_box'
+);
+
+function plot31a_add_expense_items_box() {
+
+    add_meta_box(
+        'plot31a_expense_items',
+        'Expense Items',
+        'plot31a_render_expense_items',
+        'plot31a_purchase',
+        'normal',
+        'default'
+    );
+}
+
+/**
+ * Render an individual expense item row.
+ */
+function plot31a_render_expense_item_row(
+    $index,
+    $item = array()
+) {
+
+    $prefix = 'plot31a_items[' . $index . ']';
+
+    $categories = plot31a_expense_categories();
+
+    ?>
+
+    <tr>
+
+        <td>
+
+            <input type="hidden"
+                   name="<?php echo esc_attr(
+                       $prefix . '[id]'
+                   ); ?>"
+                   value="<?php echo esc_attr(
+                       $item['id'] ?? ''
+                   ); ?>">
+
+            <input type="text"
+                   name="<?php echo esc_attr(
+                       $prefix . '[description]'
+                   ); ?>"
+                   aria-label="Item description"
+                   style="width:100%;"
+                   value="<?php echo esc_attr(
+                       $item['description'] ?? ''
+                   ); ?>">
+
+        </td>
+
+        <td>
+
+            <select
+                name="<?php echo esc_attr(
+                    $prefix . '[category]'
+                ); ?>"
+                aria-label="Expense category"
+                style="width:100%;">
+
+                <option value="">Select category</option>
+
+                <?php foreach (
+                    $categories as $key => $label
+                ) : ?>
+
+                    <option
+                        value="<?php echo esc_attr( $key ); ?>"
+                        <?php selected(
+                            $item['category'] ?? '',
+                            $key
+                        ); ?>>
+
+                        <?php echo esc_html( $label ); ?>
+
+                    </option>
+
+                <?php endforeach; ?>
+
+            </select>
+
+        </td>
+
+        <td>
+
+            <input type="number"
+                   name="<?php echo esc_attr(
+                       $prefix . '[quantity]'
+                   ); ?>"
+                   aria-label="Quantity"
+                   min="0.001"
+                   step="0.001"
+                   style="width:80px;"
+                   value="<?php echo esc_attr(
+                       $item['quantity'] ?? ''
+                   ); ?>">
+
+        </td>
+
+        <td>
+
+            <input type="text"
+                   name="<?php echo esc_attr(
+                       $prefix . '[unit]'
+                   ); ?>"
+                   aria-label="Quantity unit"
+                   placeholder="e.g. planks"
+                   style="width:100%;"
+                   value="<?php echo esc_attr(
+                       $item['unit'] ?? ''
+                   ); ?>">
+
+        </td>
+
+        <td>
+
+            <input type="text"
+                   inputmode="decimal"
+                   name="<?php echo esc_attr(
+                       $prefix . '[total]'
+                   ); ?>"
+                   aria-label="Item total in pounds"
+                   placeholder="0.00"
+                   style="width:90px;"
+                   value="<?php echo esc_attr(
+                       plot31a_expense_pence_to_amount(
+                           $item['total_pence'] ?? ''
+                       )
+                   ); ?>">
+
+        </td>
+
+        <td>
+
+            <button type="button"
+                    class="button plot31a-remove-item">
+                Remove
+            </button>
+
+        </td>
+
+    </tr>
+
+    <?php
+}
+/**
+ * Render the expense items editing table.
+ */
+function plot31a_render_expense_items( $post ) {
+
+    wp_nonce_field(
+        'plot31a_save_expense_items',
+        'plot31a_expense_items_nonce'
+    );
+
+    $items = get_post_meta(
+        $post->ID,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    $items = is_array( $items )
+        ? array_values( $items )
+        : array();
+
+    if ( empty( $items ) ) {
+        $items[] = array();
+    }
+
+    ?>
+
+    <p>
+        Record the individual items included in this purchase.
+        Quantity and unit are optional.
+    </p>
+
+    <div style="overflow-x:auto;">
+
+        <table class="widefat striped"
+               style="min-width:750px;">
+
+            <thead>
+
+                <tr>
+                    <th scope="col">Item description</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Quantity</th>
+                    <th scope="col">Unit</th>
+                    <th scope="col">Line total (£)</th>
+                    <th scope="col">Action</th>
+                </tr>
+
+            </thead>
+
+            <tbody id="plot31a-expense-item-rows">
+
+                <?php foreach (
+                    $items as $index => $item
+                ) {
+
+                    plot31a_render_expense_item_row(
+                        $index,
+                        $item
+                    );
+                } ?>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <p>
+
+        <button type="button"
+                class="button"
+                id="plot31a-add-expense-item">
+
+            Add expense item
+
+        </button>
+
+    </p>
+    <?php plot31a_render_purchase_reconciliation(
+        $post->ID
+    ); ?>
+    <template id="plot31a-expense-item-template">
+
+        <?php plot31a_render_expense_item_row(
+            '__INDEX__'
+        ); ?>
+
+    </template>
+
+    <input type="hidden"
+           name="plot31a_expense_items_complete"
+           value="1">
+
+    <script>
+    (function () {
+
+        const table = document.getElementById(
+            'plot31a-expense-item-rows'
+        );
+
+        const template = document.getElementById(
+            'plot31a-expense-item-template'
+        );
+
+        const addButton = document.getElementById(
+            'plot31a-add-expense-item'
+        );
+
+        if (!table || !template || !addButton) {
+            return;
+        }
+
+        let nextIndex = table.rows.length;
+
+        addButton.addEventListener('click', function () {
+
+            const row = template.content.cloneNode(true);
+
+            row.querySelectorAll('[name]').forEach(
+                function (field) {
+
+                    field.name = field.name.replace(
+                        '__INDEX__',
+                        String(nextIndex)
+                    );
+                }
+            );
+
+            nextIndex++;
+
+            table.appendChild(row);
+        });
+
+        table.addEventListener('click', function (event) {
+
+            const button = event.target.closest(
+                '.plot31a-remove-item'
+            );
+
+            if (!button) {
+                return;
+            }
+
+            const row = button.closest('tr');
+
+            if (row) {
+                row.remove();
+            }
+        });
+
+    })();
+    </script>
+
+    <?php
+}
+/**
+ * Validate and save individual expense items.
+ */
+add_action(
+    'save_post_plot31a_purchase',
+    'plot31a_save_expense_items',
+    20
+);
+
+function plot31a_save_expense_items( $post_id ) {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        ! current_user_can( 'edit_post', $post_id ) ||
+        wp_is_post_revision( $post_id ) ||
+        wp_is_post_autosave( $post_id ) ||
+        ! isset( $_POST['plot31a_expense_items_nonce'] ) ||
+        ! is_string( $_POST['plot31a_expense_items_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_expense_items_nonce']
+                )
+            ),
+            'plot31a_save_expense_items'
+        ) ||
+        ! isset( $_POST['plot31a_expense_items_complete'] ) ||
+        '1' !== $_POST['plot31a_expense_items_complete']
+    ) {
+        return;
+    }
+
+    $submitted = isset( $_POST['plot31a_items'] )
+        ? wp_unslash( $_POST['plot31a_items'] )
+        : array();
+
+    if (
+        ! is_array( $submitted ) ||
+        count( $submitted ) > 100
+    ) {
+
+        plot31a_expense_items_save_error();
+
+        return;
+    }
+
+    $existing = get_post_meta(
+        $post_id,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    $existing_by_id = array();
+
+    if ( is_array( $existing ) ) {
+
+        foreach ( $existing as $item ) {
+
+            if ( ! empty( $item['id'] ) ) {
+
+                $existing_by_id[ $item['id'] ] = $item;
+            }
+        }
+    }
+
+    $categories = plot31a_expense_categories();
+
+    $items = array();
+    $used_ids = array();
+
+    foreach ( $submitted as $row ) {
+
+        if ( ! is_array( $row ) ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        $values = array();
+
+        foreach ( array(
+            'id',
+            'description',
+            'category',
+            'quantity',
+            'unit',
+            'total'
+        ) as $key ) {
+
+            if (
+                ! isset( $row[ $key ] ) ||
+                ! is_string( $row[ $key ] )
+            ) {
+
+                plot31a_expense_items_save_error();
+
+                return;
+            }
+
+            $values[ $key ] = sanitize_text_field(
+                $row[ $key ]
+            );
+        }
+
+        /**
+         * Ignore completely empty new rows.
+         */
+        if (
+            '' === $values['id'] &&
+            '' === $values['description'] &&
+            '' === $values['category'] &&
+            '' === $values['quantity'] &&
+            '' === $values['unit'] &&
+            '' === $values['total']
+        ) {
+            continue;
+        }
+
+        /**
+         * Require a description and valid category.
+         */
+        if (
+            '' === $values['description'] ||
+            ! array_key_exists(
+                $values['category'],
+                $categories
+            )
+        ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        /**
+         * Validate optional quantity.
+         */
+        if (
+            '' !== $values['quantity'] &&
+            (
+                ! preg_match(
+                    '/^\d{1,6}(?:\.\d{1,3})?$/D',
+                    $values['quantity']
+                ) ||
+                (float) $values['quantity'] <= 0
+            )
+        ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        /**
+         * Validate the item cost.
+         */
+        $total = plot31a_expense_amount_to_pence(
+            $values['total']
+        );
+
+        if ( false === $total ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        /**
+         * Preserve existing item identifiers.
+         */
+        $id = $values['id'];
+
+        if ( '' === $id ) {
+
+            $id = wp_generate_uuid4();
+
+        } elseif (
+            ! isset( $existing_by_id[ $id ] ) ||
+            isset( $used_ids[ $id ] )
+        ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        $used_ids[ $id ] = true;
+
+        $items[] = array_merge(
+            $existing_by_id[ $id ] ?? array(),
+            array(
+                'id' => $id,
+                'description' => $values['description'],
+                'category' => $values['category'],
+                'quantity' => $values['quantity'],
+                'unit' => $values['unit'],
+                'total_pence' => $total,
+            )
+        );
+    }
+
+    /**
+     * Protect existing cost allocations.
+     */
+    $new_items_by_id = array();
+
+    foreach ( $items as $item ) {
+
+        $new_items_by_id[ $item['id'] ] = $item;
+    }
+
+    foreach ( $existing_by_id as $id => $old_item ) {
+
+        if ( empty( $old_item['allocations'] ) ) {
+            continue;
+        }
+
+        /**
+         * Prevent removal of an allocated item.
+         */
+        if ( ! isset( $new_items_by_id[ $id ] ) ) {
+
+            plot31a_expense_items_save_error(
+                'existing_allocations'
+            );
+
+            return;
+        }
+
+        $new_item = $new_items_by_id[ $id ];
+
+        $allocated =
+            plot31a_expense_item_allocated_pence(
+                $old_item
+            );
+
+        $new_total = $new_item['total_pence'];
+
+        /**
+         * Prevent the new cost becoming unknown
+         * or less than the amount already allocated.
+         */
+        if (
+            null === $new_total ||
+            '' === $new_total ||
+            $new_total < $allocated
+        ) {
+
+            plot31a_expense_items_save_error(
+                'existing_allocations'
+            );
+
+            return;
+        }
+    }
+    
+    /**
+     * Save only after all rows have passed validation.
+     */
+    update_post_meta(
+        $post_id,
+        '_plot31a_purchase_items',
+        $items
+    );
+}
+/**
+ * Flag an invalid expense item submission.
+ */
+function plot31a_expense_items_save_error(
+    $reason = '1'
+) {
+
+    add_filter(
+        'redirect_post_location',
+        function ( $location ) use ( $reason ) {
+
+            return add_query_arg(
+                'plot31a_expense_items_error',
+                $reason,
+                $location
+            );
+        }
+    );
+}
+
+/**
+ * Display expense item validation messages.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_expense_items_validation_notice'
+);
+
+function plot31a_expense_items_validation_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_purchase' !== $screen->post_type ||
+        ! isset( $_GET['plot31a_expense_items_error'] ) ||
+        ! is_string( $_GET['plot31a_expense_items_error'] )
+    ) {
+        return;
+    }
+
+    $reason = sanitize_text_field(
+        wp_unslash(
+            $_GET['plot31a_expense_items_error']
+        )
+    );
+
+    if ( 'existing_allocations' === $reason ) {
+
+        $message =
+            'Expense items were not saved. ' .
+            'An item has existing cost allocations. ' .
+            'Amend or remove its allocations before ' .
+            'deleting the item or reducing its cost ' .
+            'below the allocated amount.';
+
+    } elseif ( '1' === $reason ) {
+
+        $message =
+            'Expense items were not saved. ' .
+            'Please check that every item has a ' .
+            'description and category, and that ' .
+            'quantities and amounts are valid.';
+
+    } else {
+
+        return;
+    }
+
+    ?>
+
+    <div class="notice notice-error is-dismissible">
+
+        <p><?php echo esc_html( $message ); ?></p>
+
+    </div>
+
+    <?php
+}
+/**
+ * Calculate the reconciliation status of a purchase.
+ */
+function plot31a_purchase_reconciliation( $post_id ) {
+
+    $total = get_post_meta(
+        $post_id,
+        '_plot31a_purchase_total_pence',
+        true
+    );
+
+    $purchase_total = '' === $total
+        ? null
+        : (int) $total;
+
+    $items = get_post_meta(
+        $post_id,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    $items = is_array( $items )
+        ? $items
+        : array();
+
+    $items_total = 0;
+    $unknown_costs = 0;
+
+    foreach ( $items as $item ) {
+
+        if (
+            ! isset( $item['total_pence'] ) ||
+            '' === $item['total_pence']
+        ) {
+
+            $unknown_costs++;
+
+        } else {
+
+            $items_total +=
+                (int) $item['total_pence'];
+        }
+    }
+
+    $difference = null;
+
+    if ( null === $purchase_total ) {
+
+        $status = 'unknown_total';
+
+    } elseif ( empty( $items ) ) {
+
+        $status = 'no_items';
+
+    } elseif ( $unknown_costs > 0 ) {
+
+        $status = 'incomplete_items';
+
+    } else {
+
+        $difference =
+            $purchase_total - $items_total;
+
+        if ( 0 === $difference ) {
+
+            $status = 'reconciled';
+
+        } elseif ( $difference > 0 ) {
+
+            $status = 'under_allocated';
+
+        } else {
+
+            $status = 'over_allocated';
+        }
+    }
+
+    return array(
+        'purchase_total' => $purchase_total,
+        'items_total' => $items_total,
+        'item_count' => count( $items ),
+        'unknown_costs' => $unknown_costs,
+        'difference' => $difference,
+        'status' => $status,
+    );
+}
+
+/**
+ * Reconciliation status labels.
+ */
+function plot31a_reconciliation_statuses() {
+
+    return array(
+        'reconciled' => 'Reconciled',
+        'under_allocated' => 'Under-allocated',
+        'over_allocated' => 'Over-allocated',
+        'no_items' => 'No items recorded',
+        'incomplete_items' => 'Incomplete item costs',
+        'unknown_total' => 'Unknown purchase total',
+    );
+}
+/**
+ * Display purchase reconciliation information.
+ */
+function plot31a_render_purchase_reconciliation(
+    $post_id
+) {
+
+    $data = plot31a_purchase_reconciliation(
+        $post_id
+    );
+
+    $statuses = plot31a_reconciliation_statuses();
+
+    $colour = '#646970';
+
+    if ( 'reconciled' === $data['status'] ) {
+
+        $colour = '#267326';
+
+    } elseif (
+        'over_allocated' === $data['status']
+    ) {
+
+        $colour = '#b32d2e';
+
+    } elseif ( in_array(
+        $data['status'],
+        array(
+            'under_allocated',
+            'incomplete_items'
+        ),
+        true
+    ) ) {
+
+        $colour = '#996800';
+    }
+
+    ?>
+
+    <div style="background:#f6f7f7;
+                border:1px solid #ccd0d4;
+                padding:16px;
+                margin:20px 0;">
+
+        <h3>Purchase reconciliation</h3>
+
+        <table class="widefat">
+
+            <tbody>
+
+                <tr>
+                    <th scope="row">
+                        Original purchase total
+                    </th>
+
+                    <td>
+                        <?php echo esc_html(
+                            null === $data['purchase_total']
+                                ? 'Unknown'
+                                : '£' .
+                                    plot31a_expense_pence_to_amount(
+                                        $data['purchase_total']
+                                    )
+                        ); ?>
+                    </td>
+                </tr>
+
+                <tr>
+
+                    <th scope="row">
+                        Recorded expense item total
+                    </th>
+
+                    <td>
+                        <?php echo esc_html(
+                            '£' .
+                            plot31a_expense_pence_to_amount(
+                                $data['items_total']
+                            )
+                        ); ?>
+                    </td>
+
+                </tr>
+
+                <tr>
+
+                    <th scope="row">
+                        Items with unknown costs
+                    </th>
+
+                    <td>
+                        <?php echo esc_html(
+                            $data['unknown_costs']
+                        ); ?>
+                    </td>
+
+                </tr>
+
+                <tr>
+
+                    <th scope="row">Difference</th>
+
+                    <td>
+
+                        <?php echo esc_html(
+                            null === $data['difference']
+                                ? 'Not yet calculable'
+                                : '£' .
+                                    plot31a_expense_pence_to_amount(
+                                        abs( $data['difference'] )
+                                    )
+                        ); ?>
+
+                    </td>
+
+                </tr>
+
+                <tr>
+
+                    <th scope="row">Status</th>
+
+                    <td style="font-weight:bold;
+                               color:<?php echo esc_attr(
+                                   $colour
+                               ); ?>;">
+
+                        <?php echo esc_html(
+                            $statuses[ $data['status'] ]
+                            ?? 'Unknown'
+                        ); ?>
+
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+        <p class="description">
+            Based on the saved purchase and expense items.
+            Update the purchase to recalculate.
+        </p>
+
+    </div>
+
+    <?php
+}
 
 defined( 'ABSPATH' ) || exit;
 
@@ -606,6 +1534,41 @@ function plot31a_render_allocation_editor() {
 
         <h2>Cost allocations</h2>
 
+<?php plot31a_render_allocation_notice(); ?>
+
+<form method="post"
+      action="<?php echo esc_url(
+          admin_url( 'admin-post.php' )
+      ); ?>">
+
+    <input type="hidden"
+           name="action"
+           value="plot31a_save_allocations">
+
+    <input type="hidden"
+           name="purchase_id"
+           value="<?php echo esc_attr(
+               $purchase_id
+           ); ?>">
+
+    <input type="hidden"
+           name="item_id"
+           value="<?php echo esc_attr(
+               $item_id
+           ); ?>">
+
+    <input type="hidden"
+           name="item_version"
+           value="<?php echo esc_attr(
+               hash( 'sha256', serialize( $item ) )
+           ); ?>">
+
+    <?php wp_nonce_field(
+        'plot31a_save_allocations_' .
+        $purchase_id . '_' . $item_id,
+        'plot31a_allocation_nonce'
+    ); ?>
+        
         <div style="overflow-x:auto;">
 
             <table class="widefat striped"
@@ -662,10 +1625,13 @@ function plot31a_render_allocation_editor() {
 
         </template>
 
-        <p class="description">
-            Allocation saving will be enabled
-            in a subsequent development step.
-        </p>
+        <input type="hidden"
+               name="plot31a_allocations_complete"
+               value="1">
+    
+        <?php submit_button( 'Save allocations' ); ?>
+    
+    </form>
 
     </div>
 
@@ -950,6 +1916,432 @@ function plot31a_render_allocation_destination_fields(
 
         General expenditure associated
         with the allotment.
+
+    </div>
+
+    <?php
+}
+/**
+ * Save validated cost allocations.
+ */
+add_action(
+    'admin_post_plot31a_save_allocations',
+    'plot31a_save_allocations'
+);
+
+function plot31a_save_allocations() {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' )
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $purchase_id =
+        isset( $_POST['purchase_id'] ) &&
+        is_string( $_POST['purchase_id'] )
+            ? absint( $_POST['purchase_id'] )
+            : 0;
+
+    $item_id =
+        isset( $_POST['item_id'] ) &&
+        is_string( $_POST['item_id'] )
+            ? sanitize_text_field(
+                wp_unslash( $_POST['item_id'] )
+              )
+            : '';
+
+    if (
+        'plot31a_purchase' !== get_post_type(
+            $purchase_id
+        ) ||
+        'trash' === get_post_status( $purchase_id ) ||
+        ! current_user_can( 'edit_post', $purchase_id )
+    ) {
+        wp_die( 'Access denied.' );
+    }
+
+    check_admin_referer(
+        'plot31a_save_allocations_' .
+        $purchase_id . '_' . $item_id,
+        'plot31a_allocation_nonce'
+    );
+
+    $redirect = function ( $result ) use (
+        $purchase_id,
+        $item_id
+    ) {
+
+        wp_safe_redirect(
+            add_query_arg(
+                'allocation_result',
+                $result,
+                plot31a_allocation_editor_url(
+                    $purchase_id,
+                    $item_id
+                )
+            )
+        );
+
+        exit;
+    };
+
+    /**
+     * Retrieve the current purchase items.
+     */
+    $items = get_post_meta(
+        $purchase_id,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    if ( ! is_array( $items ) ) {
+        wp_die( 'Expense items not found.' );
+    }
+
+    $original_items = $items;
+
+    $item_index = null;
+
+    foreach ( $items as $index => $item ) {
+
+        if ( ( $item['id'] ?? '' ) === $item_id ) {
+
+            $item_index = $index;
+
+            break;
+        }
+    }
+
+    if ( null === $item_index ) {
+        wp_die( 'Expense item not found.' );
+    }
+
+    $item = $items[ $item_index ];
+
+    /**
+     * Prevent stale submissions.
+     */
+    $version =
+        isset( $_POST['item_version'] ) &&
+        is_string( $_POST['item_version'] )
+            ? sanitize_text_field(
+                wp_unslash( $_POST['item_version'] )
+              )
+            : '';
+
+    if (
+        $version !==
+        hash( 'sha256', serialize( $item ) )
+    ) {
+        $redirect( 'conflict' );
+    }
+
+    /**
+     * Check that the complete form was submitted.
+     */
+    if (
+        ! isset( $_POST['plot31a_allocations_complete'] ) ||
+        '1' !== $_POST['plot31a_allocations_complete']
+    ) {
+        $redirect( 'invalid' );
+    }
+
+    $submitted = isset( $_POST['plot31a_allocations'] )
+        ? wp_unslash( $_POST['plot31a_allocations'] )
+        : array();
+
+    if (
+        ! is_array( $submitted ) ||
+        count( $submitted ) > 100
+    ) {
+        $redirect( 'invalid' );
+    }
+
+    $types = plot31a_expense_allocation_types();
+
+    $bases = plot31a_expense_allocation_bases();
+
+    $old_allocations = array();
+
+    foreach (
+        $item['allocations'] ?? array()
+        as $allocation
+    ) {
+
+        $old_allocations[ $allocation['id'] ] =
+            $allocation;
+    }
+
+    $allocations = array();
+    $used_ids = array();
+    $allocated_total = 0;
+
+    foreach ( $submitted as $row ) {
+
+        if ( ! is_array( $row ) ) {
+            $redirect( 'invalid' );
+        }
+
+        $values = array();
+
+        foreach ( array(
+            'id',
+            'type',
+            'basis',
+            'amount',
+            'notes',
+            'feature_id',
+            'crop_id',
+            'equipment_id',
+            'season'
+        ) as $key ) {
+
+            if (
+                ! isset( $row[ $key ] ) ||
+                ! is_string( $row[ $key ] )
+            ) {
+                $redirect( 'invalid' );
+            }
+
+            $values[ $key ] = sanitize_text_field(
+                $row[ $key ]
+            );
+        }
+
+        /**
+         * Ignore empty new rows.
+         */
+        if (
+            '' === $values['id'] &&
+            '' === $values['type'] &&
+            '' === $values['amount'] &&
+            '' === $values['notes']
+        ) {
+            continue;
+        }
+
+        if (
+            ! isset( $types[ $values['type'] ] ) ||
+            ! isset( $bases[ $values['basis'] ] )
+        ) {
+            $redirect( 'invalid' );
+        }
+
+        /**
+         * Validate the allocated amount.
+         */
+        $amount = plot31a_expense_amount_to_pence(
+            $values['amount']
+        );
+
+        if (
+            null === $amount ||
+            false === $amount ||
+            $amount <= 0
+        ) {
+            $redirect( 'invalid' );
+        }
+
+        /**
+         * Validate the selected destination.
+         */
+        $target_id = 0;
+        $season = '';
+
+        switch ( $values['type'] ) {
+
+            case 'feature':
+
+                $target_id = absint(
+                    $values['feature_id']
+                );
+
+                break;
+
+            case 'crop_season':
+
+                $target_id = absint(
+                    $values['crop_id']
+                );
+
+                $season = $values['season'];
+
+                if (
+                    ! preg_match(
+                        '/^\d{4}$/D',
+                        $season
+                    ) ||
+                    (int) $season < 1900 ||
+                    (int) $season > 2200
+                ) {
+                    $redirect( 'invalid' );
+                }
+
+                break;
+
+            case 'equipment':
+
+                $target_id = absint(
+                    $values['equipment_id']
+                );
+
+                break;
+        }
+
+        if ( in_array(
+            $values['type'],
+            array(
+                'feature',
+                'crop_season',
+                'equipment'
+            ),
+            true
+        ) ) {
+
+            $options =
+                plot31a_expense_destination_options(
+                    $values['type']
+                );
+
+            if (
+                ! $target_id ||
+                ! isset( $options[ $target_id ] )
+            ) {
+                $redirect( 'invalid' );
+            }
+        }
+
+        /**
+         * Preserve allocation identifiers.
+         */
+        $id = $values['id'];
+
+        if ( '' === $id ) {
+
+            $id = wp_generate_uuid4();
+
+        } elseif (
+            ! isset( $old_allocations[ $id ] ) ||
+            isset( $used_ids[ $id ] )
+        ) {
+            $redirect( 'invalid' );
+        }
+
+        $used_ids[ $id ] = true;
+
+        $allocated_total += $amount;
+
+        $allocations[] = array(
+            'id' => $id,
+            'type' => $values['type'],
+            'target_id' => $target_id,
+            'season' => $season,
+            'basis' => $values['basis'],
+            'amount_pence' => $amount,
+            'notes' => $values['notes'],
+        );
+    }
+
+    /**
+     * Validate the overall allocated cost.
+     */
+    $item_total = $item['total_pence'] ?? null;
+
+    if (
+        null === $item_total ||
+        '' === $item_total
+    ) {
+
+        if ( $allocated_total > 0 ) {
+            $redirect( 'unknown_cost' );
+        }
+
+    } elseif (
+        $allocated_total > (int) $item_total
+    ) {
+
+        $redirect( 'over_allocated' );
+    }
+
+    /**
+     * Save the allocations only after validation.
+     */
+    $items[ $item_index ]['allocations'] =
+        $allocations;
+
+    if ( $items !== $original_items ) {
+
+        $updated = update_post_meta(
+            $purchase_id,
+            '_plot31a_purchase_items',
+            wp_slash( $items ),
+            $original_items
+        );
+
+        if ( false === $updated ) {
+            $redirect( 'conflict' );
+        }
+    }
+
+    $redirect( 'saved' );
+}
+/**
+ * Display allocation saving results.
+ */
+function plot31a_render_allocation_notice() {
+
+    $result =
+        isset( $_GET['allocation_result'] ) &&
+        is_string( $_GET['allocation_result'] )
+            ? sanitize_text_field(
+                wp_unslash(
+                    $_GET['allocation_result']
+                )
+              )
+            : '';
+
+    $messages = array(
+
+        'saved' =>
+            'Cost allocations saved successfully.',
+
+        'invalid' =>
+            'Allocations were not saved. Please check ' .
+            'the destination, amount and growing season.',
+
+        'over_allocated' =>
+            'Allocations were not saved because the ' .
+            'total exceeds the original expense item cost.',
+
+        'unknown_cost' =>
+            'Allocations cannot be made until the ' .
+            'original expense item cost is known.',
+
+        'conflict' =>
+            'Allocations were not saved because the ' .
+            'expense item changed or the update failed. ' .
+            'Please review the current information and retry.',
+    );
+
+    if ( ! isset( $messages[ $result ] ) ) {
+        return;
+    }
+
+    $class = 'saved' === $result
+        ? 'notice notice-success'
+        : 'notice notice-error';
+
+    ?>
+
+    <div class="<?php echo esc_attr( $class ); ?>">
+
+        <p>
+            <?php echo esc_html(
+                $messages[ $result ]
+            ); ?>
+        </p>
 
     </div>
 
