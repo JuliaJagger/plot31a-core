@@ -486,6 +486,9 @@ function plot31a_render_expenses_dashboard() {
         <?php plot31a_render_expense_destination_report(
             $records
         ); ?>
+        <?php plot31a_render_expense_review_report(
+            $records
+        ); ?>
     
         <h2>Purchase records</h2>
 
@@ -1201,6 +1204,389 @@ function plot31a_render_expense_destination_report(
         are already included in that total and must
         not be added again.
     </p>
+
+    <?php
+}
+/**
+ * Identify financial records requiring attention.
+ */
+function plot31a_expense_report_review( $records ) {
+
+    $review = array(
+        'purchases' => array(),
+        'items' => array(),
+    );
+
+    $reconciliation_statuses =
+        plot31a_reconciliation_statuses();
+
+    $allocation_statuses =
+        plot31a_expense_allocation_statuses();
+
+    $allocation_types =
+        plot31a_expense_allocation_types();
+
+    foreach ( $records as $record ) {
+
+        $data = $record['reconciliation'];
+
+        /**
+         * Identify unreconciled purchases.
+         */
+        if ( 'reconciled' !== $data['status'] ) {
+
+            $review['purchases'][] = array(
+                'purchase_id' =>
+                    $record['purchase_id'],
+                'title' => $record['title'],
+                'reason' =>
+                    $reconciliation_statuses[
+                        $data['status']
+                    ] ?? 'Unknown',
+                'difference' => $data['difference'],
+            );
+        }
+
+        $items = get_post_meta(
+            $record['purchase_id'],
+            '_plot31a_purchase_items',
+            true
+        );
+
+        if ( ! is_array( $items ) ) {
+            continue;
+        }
+
+        foreach ( $items as $item ) {
+
+            $summary =
+                plot31a_expense_item_allocation_summary(
+                    $item
+                );
+
+            $reasons = array();
+
+            /**
+             * Identify incomplete cost allocations.
+             */
+            if ( ! in_array(
+                $summary['status'],
+                array(
+                    'fully_allocated',
+                    'no_cost'
+                ),
+                true
+            ) ) {
+
+                $reasons[] =
+                    $allocation_statuses[
+                        $summary['status']
+                    ] ?? 'Unknown';
+            }
+
+            /**
+             * Identify unavailable destinations.
+             */
+            foreach (
+                $item['allocations'] ?? array()
+                as $allocation
+            ) {
+
+                $type = $allocation['type'] ?? '';
+
+                if ( ! isset(
+                    $allocation_types[ $type ]
+                ) ) {
+
+                    $reasons[] =
+                        'Unknown allocation type';
+
+                    continue;
+                }
+
+                if ( in_array(
+                    $type,
+                    array(
+                        'feature',
+                        'crop_season',
+                        'equipment'
+                    ),
+                    true
+                ) ) {
+
+                    $options =
+                        plot31a_expense_destination_options(
+                            $type
+                        );
+
+                    $target_id = absint(
+                        $allocation['target_id'] ?? 0
+                    );
+
+                    if (
+                        ! $target_id ||
+                        ! isset(
+                            $options[ $target_id ]
+                        )
+                    ) {
+
+                        $reasons[] =
+                            'Allocation destination unavailable';
+                    }
+                }
+            }
+
+            if ( ! empty( $reasons ) ) {
+
+                $review['items'][] = array(
+                    'purchase_id' =>
+                        $record['purchase_id'],
+                    'purchase_title' =>
+                        $record['title'],
+                    'item_id' =>
+                        $item['id'],
+                    'description' =>
+                        $item['description'],
+                    'reasons' =>
+                        array_unique( $reasons ),
+                    'remaining' =>
+                        $summary['remaining'],
+                );
+            }
+        }
+    }
+
+    return $review;
+}
+/**
+ * Render financial records requiring attention.
+ */
+function plot31a_render_expense_review_report(
+    $records
+) {
+
+    $review = plot31a_expense_report_review(
+        $records
+    );
+
+    ?>
+
+    <h2>Financial records requiring attention</h2>
+
+    <?php if (
+        empty( $review['purchases'] ) &&
+        empty( $review['items'] )
+    ) : ?>
+
+        <div class="notice notice-success inline">
+
+            <p>
+                All purchases and cost allocations
+                matching the selected filters
+                are complete.
+            </p>
+
+        </div>
+
+        <?php return; ?>
+
+    <?php endif; ?>
+
+    <h3>
+
+        Purchases requiring review
+
+        (<?php echo esc_html(
+            count( $review['purchases'] )
+        ); ?>)
+
+    </h3>
+
+    <?php if ( empty( $review['purchases'] ) ) : ?>
+
+        <p>All selected purchases are reconciled.</p>
+
+    <?php else : ?>
+
+        <table class="widefat striped">
+
+            <thead>
+
+                <tr>
+                    <th scope="col">Purchase</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Difference</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <?php foreach (
+                    $review['purchases'] as $purchase
+                ) : ?>
+
+                    <tr>
+
+                        <td>
+
+                            <a href="<?php echo esc_url(
+                                get_edit_post_link(
+                                    $purchase['purchase_id']
+                                )
+                            ); ?>">
+
+                                <?php echo esc_html(
+                                    $purchase['title']
+                                ); ?>
+
+                            </a>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $purchase['reason']
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                null ===
+                                $purchase['difference']
+                                    ? 'Unknown'
+                                    : '£' .
+                                        plot31a_expense_pence_to_amount(
+                                            abs(
+                                                $purchase['difference']
+                                            )
+                                        )
+                            ); ?>
+
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+        </table>
+
+    <?php endif; ?>
+
+    <h3>
+
+        Expense items requiring review
+
+        (<?php echo esc_html(
+            count( $review['items'] )
+        ); ?>)
+
+    </h3>
+
+    <?php if ( empty( $review['items'] ) ) : ?>
+
+        <p>No allocation issues identified.</p>
+
+    <?php else : ?>
+
+        <table class="widefat striped">
+
+            <thead>
+
+                <tr>
+                    <th scope="col">Purchase</th>
+                    <th scope="col">Expense item</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Remaining cost</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <?php foreach (
+                    $review['items'] as $item
+                ) : ?>
+
+                    <tr>
+
+                        <td>
+
+                            <a href="<?php echo esc_url(
+                                get_edit_post_link(
+                                    $item['purchase_id']
+                                )
+                            ); ?>">
+
+                                <?php echo esc_html(
+                                    $item['purchase_title']
+                                ); ?>
+
+                            </a>
+
+                        </td>
+
+                        <td>
+
+                            <a href="<?php echo esc_url(
+                                plot31a_allocation_editor_url(
+                                    $item['purchase_id'],
+                                    $item['item_id']
+                                )
+                            ); ?>">
+
+                                <?php echo esc_html(
+                                    $item['description']
+                                ); ?>
+
+                            </a>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                implode(
+                                    '; ',
+                                    $item['reasons']
+                                )
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                null === $item['remaining']
+                                    ? 'Unknown'
+                                    : (
+                                        $item['remaining'] < 0
+                                            ? '-£'
+                                            : '£'
+                                      ) .
+                                      plot31a_expense_pence_to_amount(
+                                          abs(
+                                              $item['remaining']
+                                          )
+                                      )
+                            ); ?>
+
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+        </table>
+
+    <?php endif; ?>
 
     <?php
 }
