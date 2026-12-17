@@ -952,3 +952,32 @@ function plot31a_render_crop_assignment_table(
 
     <?php
 }
+/**
+ * Add a Crop Overview link to Crop Catalogue row actions.
+ */
+add_filter(
+    'post_row_actions',
+    'plot31a_crop_overview_row_action',
+    10,
+    2
+);
+
+function plot31a_crop_overview_row_action( $actions, $post ) {
+
+    if (
+        'plot31a_crop' !== $post->post_type ||
+        'publish' !== $post->post_status ||
+        ! current_user_can( 'manage_options' )
+    ) {
+        return $actions;
+    }
+
+    $actions['plot31a_overview'] = sprintf(
+        '<a href="%s">View overview</a>',
+        esc_url(
+            plot31a_crop_overview_url( $post->ID )
+        )
+    );
+
+    return $actions;
+}
