@@ -963,6 +963,47 @@ function plot31a_render_allocation_destination_fields(
             'Plot feature'
         ); ?>
 
+        <p>
+
+            <label>
+
+                Expenditure purpose
+
+                <br>
+
+                <select name="<?php echo esc_attr(
+                    $prefix . '[feature_purpose]'
+                ); ?>">
+
+                    <?php foreach (
+                        plot31a_feature_expense_purposes()
+                        as $key => $label
+                    ) : ?>
+
+                        <option
+                            value="<?php echo esc_attr(
+                                $key
+                            ); ?>"
+                            <?php selected(
+                                $allocation['purpose']
+                                ?? 'unspecified',
+                                $key
+                            ); ?>>
+
+                            <?php echo esc_html(
+                                $label
+                            ); ?>
+
+                        </option>
+
+                    <?php endforeach; ?>
+
+                </select>
+
+            </label>
+
+        </p>
+        
     </div>
 
     <div data-allocation-destination="crop_season"
@@ -1209,7 +1250,8 @@ function plot31a_save_allocations() {
             'feature_id',
             'crop_id',
             'equipment_id',
-            'season'
+            'season',
+            'feature_purpose'
         ) as $key ) {
 
             if (
@@ -1264,6 +1306,23 @@ function plot31a_save_allocations() {
         $target_id = 0;
         $season = '';
 
+    $purpose = '';
+
+    if ( 'feature' === $values['type'] ) {
+    
+        $purposes =
+            plot31a_feature_expense_purposes();
+    
+        if ( ! isset(
+            $purposes[ $values['feature_purpose'] ]
+        ) ) {
+    
+            $redirect( 'invalid' );
+        }
+    
+        $purpose = $values['feature_purpose'];
+    }
+        
         switch ( $values['type'] ) {
 
             case 'feature':
@@ -1352,6 +1411,7 @@ function plot31a_save_allocations() {
             'type' => $values['type'],
             'target_id' => $target_id,
             'season' => $season,
+            'purpose' => $purpose,
             'basis' => $values['basis'],
             'amount_pence' => $amount,
             'notes' => $values['notes'],
@@ -1785,4 +1845,18 @@ function plot31a_render_purchase_allocation_summary(
     <?php endif; ?>
 
     <?php
+}
+/**
+ * Available purposes for feature expenditure.
+ */
+function plot31a_feature_expense_purposes() {
+
+    return array(
+        'construction' => 'Initial construction',
+        'upgrade' => 'Upgrade or improvement',
+        'maintenance' => 'Maintenance and repairs',
+        'operation' => 'Growing and operation',
+        'other' => 'Other',
+        'unspecified' => 'Not specified',
+    );
 }
