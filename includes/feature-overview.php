@@ -394,7 +394,9 @@ function plot31a_render_feature_overview() {
                         margin-top:20px;">
 
                 <?php
-                
+
+                plot31a_render_feature_expenses( $feature_id );
+        
                 plot31a_render_feature_harvest_summary( $feature_id );
                 
                 plot31a_render_growing_timeline( $feature_id );
