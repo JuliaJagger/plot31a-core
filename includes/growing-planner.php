@@ -630,7 +630,17 @@ function plot31a_render_planner_table(
                                 </a>
 
                                 <br>
+<a href="<?php echo esc_url(
+    plot31a_plan_revision_url(
+        $assignment_id
+    )
+); ?>">
 
+    Revise plan
+
+</a>
+
+<br>
                             <?php endif; ?>
 
                             <a href="<?php echo esc_url(
