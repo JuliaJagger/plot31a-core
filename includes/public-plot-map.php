@@ -29,7 +29,18 @@ function plot31a_render_public_map() {
         return '';
     }
 
+    $views = plot31a_map_views();
+
+$view = (
+    isset( $_GET['plot31a_view'] ) &&
+    is_string( $_GET['plot31a_view'] )
+)
+    ? sanitize_key( wp_unslash( $_GET['plot31a_view'] ) )
+    : 'construction';
+
+if ( ! isset( $views[$view] ) ) {
     $view = 'construction';
+}
 
     $features = plot31a_map_get_features();
     $fields   = plot31a_feature_fields();
@@ -87,12 +98,51 @@ function plot31a_render_public_map() {
     ?>
 
     <div class="plot31a-public-map">
+<nav aria-label="Plot map views"
+     style="display:flex;
+            justify-content:center;
+            flex-wrap:wrap;
+            gap:10px;
+            margin-bottom:20px;">
 
+    <?php foreach ( $views as $key => $label ) : ?>
+
+        <a href="<?php echo esc_url(
+            add_query_arg( 'plot31a_view', $key )
+        ); ?>"
+           <?php if ( $view === $key ) : ?>
+               aria-current="page"
+           <?php endif; ?>
+           style="display:inline-block;
+                  padding:8px 20px;
+                  border:1px solid #526849;
+                  border-radius:6px;
+                  text-decoration:none;
+                  background:<?php
+                      echo $view === $key
+                          ? '#526849'
+                          : '#f3f1e9';
+                  ?>;
+                  color:<?php
+                      echo $view === $key
+                          ? '#ffffff'
+                          : '#263124';
+                  ?>;">
+
+            <?php echo esc_html( $label ); ?>
+
+        </a>
+
+    <?php endforeach; ?>
+
+</nav>
         <div style="overflow-x:auto;">
 
             <svg viewBox="0 0 750 220"
                  xmlns="http://www.w3.org/2000/svg"
-                 aria-label="Plot31a construction map"
+                 aria-label="<?php echo esc_attr(
+    'Plot31a ' . $views[$view] . ' map'
+); ?>"
                  style="display:block; width:100%;
                         min-width:600px; height:auto;">
 
@@ -142,7 +192,10 @@ function plot31a_render_public_map() {
 
                         <?php
 
-                        if ( isset( $covers[$feature->ID] ) ) {
+                        if (
+    'construction' === $view &&
+    isset( $covers[$feature->ID] )
+) {
 
                             plot31a_render_cover_overlay(
                                 $covers[$feature->ID],
@@ -187,7 +240,9 @@ wp_enqueue_script(
 
 ?>
 
-        <h3>Construction status</h3>
+        <h3>
+    <?php echo esc_html( $views[$view] ); ?> legend
+</h3>
 
         <div style="display:flex;
                     flex-wrap:wrap;
