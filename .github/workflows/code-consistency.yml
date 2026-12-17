@@ -61,9 +61,11 @@ jobs:
               exact = hashlib.sha256(raw).hexdigest()
               normal = hashlib.sha256(normalised).hexdigest()
 
-              lines.append(
-                  f"{name} | {exact} | {normal}"
-              )
+              without_final_newline = hashlib.sha256(
+                  normalised.removesuffix(b"\n")
+              ).hexdigest()
+
+              lines.append(f"{name} | {exact} | {normal} | {without_final_newline}")
 
           report = "\n".join(lines)
 
