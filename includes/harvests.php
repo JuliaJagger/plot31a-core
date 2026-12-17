@@ -997,14 +997,33 @@ function plot31a_render_harvest_report() {
      */
     $filter_options = array(
         'season'     => array(),
+        'calendar_year' => array(),
         'crop_id'    => array(),
         'variety_id' => array(),
         'location_id'=> array(),
     );
 
-    foreach ( $records as $record ) {
+foreach ( $records as $index => $record ) {
 
-        if ( '' !== (string) $record['season'] ) {
+    $calendar_year = 'unknown';
+
+    if ( preg_match(
+        '/^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/',
+        (string) $record['date'],
+        $matches
+    ) ) {
+
+        $calendar_year = $matches[1];
+    }
+
+    $records[ $index ]['calendar_year'] = $calendar_year;
+
+    $filter_options['calendar_year'][ $calendar_year ] =
+        'unknown' === $calendar_year
+            ? 'Unknown harvest year'
+            : $calendar_year;
+
+    if ( '' !== (string) $record['season'] ) {
 
             $filter_options['season'][ $record['season'] ] =
                 $record['season'];
@@ -1025,6 +1044,7 @@ function plot31a_render_harvest_report() {
     }
 
     krsort( $filter_options['season'], SORT_NUMERIC );
+    krsort( $filter_options['calendar_year'], SORT_NUMERIC );
 
     foreach ( array(
         'crop_id',
@@ -1133,6 +1153,7 @@ function plot31a_render_harvest_report() {
 
             $filter_labels = array(
                 'season'      => 'Growing season',
+                'calendar_year' => 'Harvest calendar year',
                 'crop_id'     => 'Crop',
                 'variety_id'  => 'Variety',
                 'location_id' => 'Growing location',
