@@ -432,6 +432,45 @@ function plot31a_render_location_assignment_table( $items ) {
                                     $item['assignment_id']
                                 )
                             ); ?>">Assignment</a>
+                            <?php if ( in_array(
+    $item['status'],
+    array( 'active', 'planned' ),
+    true
+) ) : ?>
+
+    <br>
+
+    <a href="<?php echo esc_url(
+        plot31a_transplant_workflow_url(
+            $item['assignment_id'],
+            'planned'
+        )
+    ); ?>">
+
+        Plan transplanting
+
+    </a>
+
+<?php endif; ?>
+
+<?php if (
+    'active' === $item['status']
+) : ?>
+
+    <br>
+
+    <a href="<?php echo esc_url(
+        plot31a_transplant_workflow_url(
+            $item['assignment_id'],
+            'actual'
+        )
+    ); ?>">
+
+        Record transplanting
+
+    </a>
+
+<?php endif; ?>
 <?php if ( in_array(
     $item['status'],
     array( 'active', 'planned' ),
