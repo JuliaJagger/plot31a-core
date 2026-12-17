@@ -304,6 +304,11 @@ function plot31a_render_crop_overview() {
             $season
         ); ?>
 
+<?php plot31a_render_crop_growing_activity(
+    $crop_id,
+    $season
+); ?>
+
     </div>
 
     <?php
@@ -446,6 +451,504 @@ function plot31a_render_crop_season_summary(
     <?php plot31a_render_crop_location_productivity(
         array( $key => $record )
     ); ?>
+
+    <?php
+}
+/**
+ * Retrieve growing batches for a crop and season.
+ */
+function plot31a_crop_overview_get_batches(
+    $crop_id,
+    $season
+) {
+
+    return get_posts( array(
+
+        'post_type' => 'plot31a_batch',
+
+        'post_status' => 'publish',
+
+        'posts_per_page' => -1,
+
+        'orderby' => 'title',
+
+        'order' => 'ASC',
+
+        'meta_query' => array(
+
+            array(
+                'key' => '_plot31a_batch_crop_id',
+                'value' => absint( $crop_id ),
+                'compare' => '=',
+                'type' => 'NUMERIC',
+            ),
+
+            array(
+                'key' => '_plot31a_batch_season',
+                'value' => (string) $season,
+                'compare' => '=',
+            ),
+        ),
+    ) );
+}
+/**
+ * Retrieve location assignments for growing batches.
+ */
+function plot31a_crop_overview_get_assignments(
+    $batches
+) {
+
+    $result = array(
+        'active' => array(),
+        'planned' => array(),
+        'completed' => array(),
+        'cancelled' => array(),
+        'review' => array(),
+    );
+
+    if ( empty( $batches ) ) {
+
+        return $result;
+    }
+
+    $batch_ids = wp_list_pluck(
+        $batches,
+        'ID'
+    );
+
+    /**
+     * Retrieve lifecycle events belonging to these batches.
+     */
+    $event_ids = get_posts( array(
+
+        'post_type' => 'plot31a_event',
+
+        'post_status' => array(
+            'publish',
+            'draft',
+            'pending',
+            'private',
+            'future',
+            'trash',
+        ),
+
+        'posts_per_page' => -1,
+
+        'fields' => 'ids',
+
+        'meta_query' => array(
+
+            array(
+                'key' => '_plot31a_event_batch_id',
+                'value' => $batch_ids,
+                'compare' => 'IN',
+                'type' => 'NUMERIC',
+            ),
+        ),
+    ) );
+
+    if ( empty( $event_ids ) ) {
+
+        return $result;
+    }
+
+    /**
+     * Retrieve assignments linked to those events.
+     */
+    $assignments = get_posts( array(
+
+        'post_type' => 'plot31a_assignment',
+
+        'post_status' => 'publish',
+
+        'posts_per_page' => -1,
+
+        'meta_query' => array(
+
+            array(
+                'key' =>
+                    '_plot31a_assignment_start_event_id',
+
+                'value' => $event_ids,
+
+                'compare' => 'IN',
+
+                'type' => 'NUMERIC',
+            ),
+        ),
+    ) );
+
+    foreach ( $assignments as $assignment ) {
+
+        $details = plot31a_assignment_get_details(
+            $assignment->ID
+        );
+
+        if ( is_wp_error( $details ) ) {
+
+            $result['review'][] = array(
+                'assignment_id' => $assignment->ID,
+                'message' =>
+                    $details->get_error_message(),
+            );
+
+            continue;
+        }
+
+        $status = $details['status'];
+
+        if ( isset( $result[ $status ] ) ) {
+
+            $details['assignment_id'] =
+                $assignment->ID;
+
+            $result[ $status ][] = $details;
+        }
+    }
+
+    foreach ( array(
+        'active',
+        'planned',
+        'completed',
+        'cancelled'
+    ) as $status ) {
+
+        usort(
+            $result[ $status ],
+            function ( $a, $b ) {
+
+                return strcmp(
+                    $a['start_date'] ?: '9999',
+                    $b['start_date'] ?: '9999'
+                );
+            }
+        );
+    }
+
+    return $result;
+}
+/**
+ * Render growing activity for a crop and season.
+ */
+function plot31a_render_crop_growing_activity(
+    $crop_id,
+    $season
+) {
+
+    $batches = plot31a_crop_overview_get_batches(
+        $crop_id,
+        $season
+    );
+
+    $groups = plot31a_crop_overview_get_assignments(
+        $batches
+    );
+
+    ?>
+
+    <h2>Growing activity</h2>
+
+    <h3>
+
+        Growing batches
+
+        (<?php echo esc_html(
+            count( $batches )
+        ); ?>)
+
+    </h3>
+
+    <?php if ( empty( $batches ) ) : ?>
+
+        <p>No growing batches recorded for this season.</p>
+
+        <?php return; ?>
+
+    <?php endif; ?>
+
+    <ul>
+
+        <?php foreach ( $batches as $batch ) : ?>
+
+            <li>
+
+                <a href="<?php echo esc_url(
+                    get_edit_post_link( $batch->ID )
+                ); ?>">
+
+                    <?php echo esc_html(
+                        $batch->post_title
+                    ); ?>
+
+                </a>
+
+            </li>
+
+        <?php endforeach; ?>
+
+    </ul>
+
+    <?php
+
+    $headings = array(
+        'active' => 'Currently growing',
+        'planned' => 'Future planting',
+        'completed' => 'Growing history',
+        'cancelled' => 'Cancelled assignments',
+    );
+
+    foreach ( $headings as $status => $heading ) {
+
+        $items = $groups[ $status ];
+
+        ?>
+
+        <h3>
+
+            <?php echo esc_html( $heading ); ?>
+
+            (<?php echo esc_html(
+                count( $items )
+            ); ?>)
+
+        </h3>
+
+        <?php if ( empty( $items ) ) : ?>
+
+            <p>No assignments recorded.</p>
+
+        <?php else : ?>
+
+            <?php plot31a_render_crop_assignment_table(
+                $items
+            ); ?>
+
+        <?php endif; ?>
+
+        <?php
+    }
+
+    if ( ! empty( $groups['review'] ) ) :
+
+        ?>
+
+        <h3>Assignments requiring review</h3>
+
+        <ul>
+
+            <?php foreach (
+                $groups['review'] as $item
+            ) : ?>
+
+                <li>
+
+                    <a href="<?php echo esc_url(
+                        get_edit_post_link(
+                            $item['assignment_id']
+                        )
+                    ); ?>">
+
+                        <?php echo esc_html(
+                            get_the_title(
+                                $item['assignment_id']
+                            )
+                        ); ?>
+
+                    </a>
+
+                    —
+
+                    <?php echo esc_html(
+                        $item['message']
+                    ); ?>
+
+                </li>
+
+            <?php endforeach; ?>
+
+        </ul>
+
+    <?php endif; ?>
+
+    <?php
+}
+/**
+ * Render location assignments from a crop perspective.
+ */
+function plot31a_render_crop_assignment_table(
+    $items
+) {
+
+    $units = plot31a_event_units();
+
+    ?>
+
+    <div style="overflow-x:auto;">
+
+        <table class="widefat striped">
+
+            <thead>
+
+                <tr>
+                    <th scope="col">Growing location</th>
+                    <th scope="col">Variety</th>
+                    <th scope="col">Start date</th>
+                    <th scope="col">End date</th>
+                    <th scope="col">Initial quantity</th>
+                    <th scope="col">Bed section</th>
+                    <th scope="col">Records</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <?php foreach ( $items as $item ) :
+
+                    $variety_id = absint(
+                        get_post_meta(
+                            $item['batch_id'],
+                            '_plot31a_batch_variety_id',
+                            true
+                        )
+                    );
+
+                    $location_id =
+                        $item['location_id'];
+
+                    $end_date =
+                        plot31a_event_display_date(
+                            $item['end_date']
+                        );
+
+                    if (
+                        $end_date &&
+                        ! empty(
+                            $item['end_event_id']
+                        ) &&
+                        'planned' === get_post_meta(
+                            $item['end_event_id'],
+                            '_plot31a_event_state',
+                            true
+                        )
+                    ) {
+
+                        $end_date .= ' (planned)';
+                    }
+
+                    ?>
+
+                    <tr>
+
+                        <td>
+
+                            <a href="<?php echo esc_url(
+                                plot31a_feature_overview_url(
+                                    $location_id
+                                )
+                            ); ?>">
+
+                                <?php echo esc_html(
+                                    get_the_title(
+                                        $location_id
+                                    )
+                                ); ?>
+
+                            </a>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $variety_id
+                                    ? get_the_title(
+                                        $variety_id
+                                      )
+                                    : 'Not specified'
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                plot31a_event_display_date(
+                                    $item['start_date']
+                                ) ?: 'Unknown'
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $end_date ?: 'Not recorded'
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                '' !== $item['quantity']
+                                    ? trim(
+                                        $item['quantity'] .
+                                        ' ' .
+                                        (
+                                            $units[ $item['unit'] ]
+                                            ?? ''
+                                        )
+                                      )
+                                    : 'Unknown'
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $item['section']
+                                    ?: 'Not specified'
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <a href="<?php echo esc_url(
+                                get_edit_post_link(
+                                    $item['batch_id']
+                                )
+                            ); ?>">
+
+                                Batch
+
+                            </a>
+
+                            <br>
+
+                            <a href="<?php echo esc_url(
+                                get_edit_post_link(
+                                    $item['assignment_id']
+                                )
+                            ); ?>">
+
+                                Assignment
+
+                            </a>
+
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+        </table>
+
+    </div>
 
     <?php
 }
