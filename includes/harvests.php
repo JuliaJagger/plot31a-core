@@ -1291,7 +1291,9 @@ foreach ( $records as $index => $record ) {
             </div>
 
         </div>
-
+    
+        <?php plot31a_render_crop_harvest_summary( $records ); ?>
+    
         <h2>Harvest records</h2>
 
         <?php if ( empty( $records ) ) : ?>
@@ -1452,6 +1454,202 @@ foreach ( $records as $index => $record ) {
             </ul>
 
         <?php endif; ?>
+
+    </div>
+
+    <?php
+}
+/**
+ * Aggregate validated harvest records by crop.
+ */
+function plot31a_harvest_summarise_by_crop( $records ) {
+
+    $summary = array();
+
+    foreach ( $records as $record ) {
+
+        $crop_id = absint( $record['crop_id'] );
+
+        if ( ! isset( $summary[ $crop_id ] ) ) {
+
+            $summary[ $crop_id ] = array(
+                'crop_id'    => $crop_id,
+                'crop_name'  => $crop_id
+                    ? get_the_title( $crop_id )
+                    : 'Unknown crop',
+                'harvests'   => 0,
+                'weight_g'   => 0,
+                'weighed'    => 0,
+                'quantities' => array(),
+                'unknown'    => 0,
+            );
+        }
+
+        $summary[ $crop_id ]['harvests']++;
+
+        if ( null !== $record['weight_g'] ) {
+
+            $summary[ $crop_id ]['weight_g'] +=
+                $record['weight_g'];
+
+            $summary[ $crop_id ]['weighed']++;
+        }
+
+        if ( null !== $record['quantity'] ) {
+
+            $unit = $record['unit'];
+
+            if ( ! isset(
+                $summary[ $crop_id ]['quantities'][ $unit ]
+            ) ) {
+
+                $summary[ $crop_id ]['quantities'][ $unit ] = 0;
+            }
+
+            $summary[ $crop_id ]['quantities'][ $unit ] +=
+                $record['quantity'];
+        }
+
+        if ( $record['measurements_unknown'] ) {
+            $summary[ $crop_id ]['unknown']++;
+        }
+    }
+
+    uasort(
+        $summary,
+        function ( $a, $b ) {
+
+            return strnatcasecmp(
+                $a['crop_name'],
+                $b['crop_name']
+            );
+        }
+    );
+
+    return $summary;
+}
+
+/**
+ * Display crop-level harvest statistics.
+ */
+function plot31a_render_crop_harvest_summary( $records ) {
+
+    $summary = plot31a_harvest_summarise_by_crop(
+        $records
+    );
+
+    $units = plot31a_harvest_units();
+
+    ?>
+
+    <h2>Harvest summary by crop</h2>
+
+    <?php if ( empty( $summary ) ) : ?>
+
+        <p>No harvests match the selected filters.</p>
+
+        <?php return; ?>
+
+    <?php endif; ?>
+
+    <div style="overflow-x:auto;">
+
+        <table class="widefat striped">
+
+            <thead>
+                <tr>
+                    <th scope="col">Crop</th>
+                    <th scope="col">Harvest events</th>
+                    <th scope="col">Recorded weight</th>
+                    <th scope="col">Recorded quantity</th>
+                    <th scope="col">Weighed harvests</th>
+                    <th scope="col">Unmeasured harvests</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                <?php foreach ( $summary as $item ) : ?>
+
+                    <tr>
+
+                        <td>
+                            <strong>
+                                <?php echo esc_html(
+                                    $item['crop_name']
+                                ); ?>
+                            </strong>
+                        </td>
+
+                        <td>
+                            <?php echo esc_html(
+                                $item['harvests']
+                            ); ?>
+                        </td>
+
+                        <td>
+                            <?php echo esc_html(
+                                $item['weighed']
+                                    ? number_format_i18n(
+                                        $item['weight_g'] / 1000,
+                                        3
+                                      ) . ' kg'
+                                    : 'Not recorded'
+                            ); ?>
+                        </td>
+
+                        <td>
+
+                            <?php if (
+                                empty( $item['quantities'] )
+                            ) : ?>
+
+                                Not recorded
+
+                            <?php else : ?>
+
+                                <?php foreach (
+                                    $item['quantities'] as
+                                    $unit => $quantity
+                                ) : ?>
+
+                                    <div>
+                                        <?php echo esc_html(
+                                            number_format_i18n(
+                                                $quantity
+                                            ) . ' ' .
+                                            ( $units[ $unit ]
+                                                ?? 'Unspecified unit'
+                                            )
+                                        ); ?>
+                                    </div>
+
+                                <?php endforeach; ?>
+
+                            <?php endif; ?>
+
+                        </td>
+
+                        <td>
+                            <?php echo esc_html(
+                                $item['weighed'] . ' of ' .
+                                $item['harvests']
+                            ); ?>
+                        </td>
+
+                        <td>
+                            <?php echo esc_html(
+                                $item['unknown']
+                            ); ?>
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+        </table>
 
     </div>
 
