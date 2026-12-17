@@ -1300,7 +1300,7 @@ function plot31a_get_planned_planting( $assignment_id ) {
 
     if ( ! in_array(
         $event['type'],
-        array( 'sown', 'planted' ),
+        array( 'sown', 'planted', 'transplanted' ),
         true
     ) ) {
         return new WP_Error(
@@ -1377,7 +1377,36 @@ function plot31a_render_planting_completion(
                 ); ?>
 
             </p>
+<?php if ( 'transplanted' === $event['type'] ) : ?>
 
+    <p>
+
+        <strong>Transplanting from:</strong>
+
+        <?php echo esc_html(
+            get_the_title( $event['from_id'] )
+        ); ?>
+
+    </p>
+
+    <p>
+
+        <strong>Movement scope:</strong>
+
+        <?php echo esc_html(
+            'whole' === get_post_meta(
+                $assignment['start_event_id'],
+                '_plot31a_event_source_scope',
+                true
+            )
+                ? 'Move all remaining plants'
+                : 'Move part of the assignment'
+        ); ?>
+
+    </p>
+
+<?php endif; ?>
+            
             <div style="
                 background:#f5eddb;
                 padding:15px;
@@ -1678,7 +1707,104 @@ function plot31a_complete_planting() {
         $candidate['date'] = $date;
         $candidate['quantity'] = $quantity;
         $candidate['unit'] = $unit;
+/*
+ * Validate the source of a planned transplant.
+ */
+$transplant_source_id = 0;
+$transplant_scope = '';
 
+if ( 'transplanted' === $event['type'] ) {
+
+    $transplant_source_id = absint(
+        get_post_meta(
+            $event_id,
+            '_plot31a_event_source_assignment_id',
+            true
+        )
+    );
+
+    $transplant_scope = get_post_meta(
+        $event_id,
+        '_plot31a_event_source_scope',
+        true
+    );
+
+    if (
+        ! $transplant_source_id ||
+        ! in_array(
+            $transplant_scope,
+            array( 'partial', 'whole' ),
+            true
+        )
+    ) {
+
+        throw new RuntimeException(
+            'The transplanting source is invalid.'
+        );
+    }
+
+    $source = plot31a_get_clearance_assignment(
+        $transplant_source_id
+    );
+
+    if (
+        is_wp_error( $source ) ||
+        'active' !== $source['status']
+    ) {
+
+        throw new RuntimeException(
+            'The original plants must be recorded as growing ' .
+            'before transplanting can be marked as actual.'
+        );
+    }
+
+    if (
+        (int) $source['batch_id'] !==
+            (int) $event['batch_id'] ||
+        (int) $source['location_id'] !==
+            (int) $event['from_id']
+    ) {
+
+        throw new RuntimeException(
+            'The original growing assignment no longer matches.'
+        );
+    }
+
+    if (
+        'whole' === $transplant_scope &&
+        (int) $source['end_event_id'] !== $event_id
+    ) {
+
+        throw new RuntimeException(
+            'The planned source ending relationship is missing.'
+        );
+    }
+
+    if (
+        '' !== $date &&
+        '' !== $source['start_date']
+    ) {
+
+        $precision = min(
+            strlen( $date ),
+            strlen( $source['start_date'] )
+        );
+
+        if ( strcmp(
+            substr( $date, 0, $precision ),
+            substr(
+                $source['start_date'],
+                0,
+                $precision
+            )
+        ) < 0 ) {
+
+            throw new RuntimeException(
+                'Transplanting cannot precede the original planting.'
+            );
+        }
+    }
+}
         /*
          * Ensure an existing ending event remains valid.
          */
@@ -1775,7 +1901,32 @@ function plot31a_complete_planting() {
                 'The updated assignment failed validation.'
             );
         }
+/*
+ * Verify the original growing location.
+ */
+if ( $transplant_source_id ) {
 
+    $updated_source =
+        plot31a_assignment_get_details(
+            $transplant_source_id
+        );
+
+    $expected_source_status =
+        'whole' === $transplant_scope
+            ? 'completed'
+            : 'active';
+
+    if (
+        is_wp_error( $updated_source ) ||
+        $updated_source['status'] !==
+            $expected_source_status
+    ) {
+
+        throw new RuntimeException(
+            'The updated transplanting source failed validation.'
+        );
+    }
+}
     } catch ( Throwable $exception ) {
 
         $error = $exception instanceof RuntimeException
