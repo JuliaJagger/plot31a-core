@@ -82,12 +82,54 @@ function plot31a_timeline_get_assignments( $feature_id ) {
                 $details['start_date']
             );
 
-        $details['end_bounds'] =
-            plot31a_timeline_date_bounds(
-                $details['end_date']
-            );
+$details['end_bounds'] =
+    plot31a_timeline_date_bounds(
+        $details['end_date']
+    );
 
-        $items[] = $details;
+/*
+ * Use an expected clearance forecast when
+ * no recorded ending date is available.
+ */
+$details['forecast_end'] = '';
+
+if (
+    ! $details['end_bounds'] &&
+    in_array(
+        $details['status'],
+        array( 'active', 'planned' ),
+        true
+    )
+) {
+
+    $forecast = get_post_meta(
+        $assignment->ID,
+        '_plot31a_assignment_expected_clearance',
+        true
+    );
+
+    $forecast_bounds =
+        plot31a_timeline_date_bounds(
+            $forecast
+        );
+
+    if (
+        $forecast_bounds &&
+        (
+            ! $details['start_bounds'] ||
+            $forecast_bounds[1] >=
+                $details['start_bounds'][0]
+        )
+    ) {
+
+        $details['forecast_end'] = $forecast;
+
+        $details['end_bounds'] =
+            $forecast_bounds;
+    }
+}
+
+$items[] = $details;
     }
 
     return $items;
@@ -353,13 +395,16 @@ function plot31a_timeline_assignment_segments(
         /*
          * Display a recorded future end plan.
          */
-        $end_planned =
-            ! empty( $item['end_event_id'] ) &&
-            'planned' === get_post_meta(
-                $item['end_event_id'],
-                '_plot31a_event_state',
-                true
-            );
+$end_planned =
+    ! empty( $item['forecast_end'] ) ||
+    (
+        ! empty( $item['end_event_id'] ) &&
+        'planned' === get_post_meta(
+            $item['end_event_id'],
+            '_plot31a_event_state',
+            true
+        )
+    );
 
         if ( $end && $end_planned ) {
 
@@ -782,11 +827,17 @@ if (
         
             —
         
-            <?php echo esc_html(
-                plot31a_event_display_date(
-                    $item['end_date']
-                ) ?: 'Open-ended'
-            ); ?>
+<?php echo esc_html(
+    ! empty( $item['forecast_end'] )
+        ? plot31a_event_display_date(
+            $item['forecast_end']
+          ) . ' (expected)'
+        : (
+            plot31a_event_display_date(
+                $item['end_date']
+            ) ?: 'Open-ended'
+        )
+); ?>
         
             <?php if (
                 ! empty( $item['end_event_id'] ) &&
