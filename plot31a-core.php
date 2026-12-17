@@ -97,6 +97,19 @@ function plot31a_render_dashboard() {
     /*
      * Quick recording actions.
      */
+
+    $links['Plan planting'] =
+    plot31a_planting_workflow_url(
+        0,
+        'planned'
+    );
+
+$links['Record planting'] =
+    plot31a_planting_workflow_url(
+        0,
+        'actual'
+    );
+    
     $links['Record a harvest'] = admin_url(
         'post-new.php?post_type=plot31a_event'
     );
@@ -192,6 +205,8 @@ function plot31a_render_dashboard() {
         'Growing' => array(
             'icon' => 'dashicons-palmtree',
             'items' => array(
+                'Plan planting',
+                'Record planting',
                 'Crop Overview',
                 'Crop Catalogue',
                 'Crop Varieties',
