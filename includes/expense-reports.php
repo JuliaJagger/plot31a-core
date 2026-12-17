@@ -483,7 +483,10 @@ function plot31a_render_expenses_dashboard() {
         <?php plot31a_render_expense_category_report(
             $records
         ); ?>
-        
+        <?php plot31a_render_expense_destination_report(
+            $records
+        ); ?>
+    
         <h2>Purchase records</h2>
 
         <?php if ( empty( $records ) ) : ?>
@@ -891,6 +894,313 @@ function plot31a_render_expense_category_report(
         </table>
 
     </div>
+
+    <?php
+}
+/**
+ * Aggregate expenditure by allocation destination.
+ */
+function plot31a_expense_report_destinations(
+    $records
+) {
+
+    $summary = array();
+
+    $types = plot31a_expense_allocation_types();
+
+    foreach ( $records as $record ) {
+
+        $items = get_post_meta(
+            $record['purchase_id'],
+            '_plot31a_purchase_items',
+            true
+        );
+
+        if ( ! is_array( $items ) ) {
+            continue;
+        }
+
+        $reconciled =
+            'reconciled' ===
+            $record['reconciliation']['status'];
+
+        foreach ( $items as $item ) {
+
+            foreach (
+                $item['allocations'] ?? array()
+                as $allocation
+            ) {
+
+                $type = $allocation['type'] ?? '';
+
+                $target_id = absint(
+                    $allocation['target_id'] ?? 0
+                );
+
+                $season = $allocation['season'] ?? '';
+
+                /**
+                 * Group by permanent destination identity.
+                 */
+                $key = $type . ':' .
+                    $target_id . ':' . $season;
+
+                if ( ! isset( $summary[ $key ] ) ) {
+
+                    $summary[ $key ] = array(
+                        'type' => $type,
+                        'type_label' =>
+                            $types[ $type ]
+                            ?? 'Unknown type',
+                        'target_id' => $target_id,
+                        'season' => $season,
+                        'label' =>
+                            plot31a_allocation_destination_label(
+                                $allocation
+                            ),
+                        'total_pence' => 0,
+                        'known_pence' => 0,
+                        'estimated_pence' => 0,
+                        'unreconciled_pence' => 0,
+                        'allocation_count' => 0,
+                    );
+                }
+
+                $amount = (int) (
+                    $allocation['amount_pence'] ?? 0
+                );
+
+                $summary[ $key ]['total_pence'] +=
+                    $amount;
+
+                $summary[ $key ]['allocation_count']++;
+
+                if (
+                    'estimated' ===
+                    ( $allocation['basis'] ?? '' )
+                ) {
+
+                    $summary[ $key ]['estimated_pence'] +=
+                        $amount;
+
+                } else {
+
+                    $summary[ $key ]['known_pence'] +=
+                        $amount;
+                }
+
+                if ( ! $reconciled ) {
+
+                    $summary[ $key ]['unreconciled_pence'] +=
+                        $amount;
+                }
+            }
+        }
+    }
+
+    /**
+     * Group destination types and sort names naturally.
+     */
+    uasort(
+        $summary,
+        function ( $a, $b ) {
+
+            $comparison = strnatcasecmp(
+                $a['type_label'],
+                $b['type_label']
+            );
+
+            if ( 0 !== $comparison ) {
+                return $comparison;
+            }
+
+            return strnatcasecmp(
+                $a['label'],
+                $b['label']
+            );
+        }
+    );
+
+    return $summary;
+}
+/**
+ * Render expenditure by allocation destination.
+ */
+function plot31a_render_expense_destination_report(
+    $records
+) {
+
+    $destinations =
+        plot31a_expense_report_destinations(
+            $records
+        );
+
+    $totals = array(
+        'total_pence' => 0,
+        'known_pence' => 0,
+        'estimated_pence' => 0,
+        'unreconciled_pence' => 0,
+    );
+
+    foreach ( $destinations as $destination ) {
+
+        foreach ( $totals as $key => $value ) {
+
+            $totals[ $key ] += $destination[ $key ];
+        }
+    }
+
+    ?>
+
+    <h2>Expenditure by allocation destination</h2>
+
+    <p>
+        Recorded costs allocated to individual features,
+        crops, equipment, shared supplies and general
+        plot expenditure.
+    </p>
+
+    <?php if ( empty( $destinations ) ) : ?>
+
+        <p>No allocated expenditure to report.</p>
+
+        <?php return; ?>
+
+    <?php endif; ?>
+
+    <div style="overflow-x:auto;">
+
+        <table class="widefat striped">
+
+            <thead>
+
+                <tr>
+                    <th scope="col">Destination type</th>
+                    <th scope="col">Destination</th>
+                    <th scope="col">Known cost</th>
+                    <th scope="col">Estimated cost</th>
+                    <th scope="col">Total allocated</th>
+                    <th scope="col">From unreconciled purchases</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <?php foreach (
+                    $destinations as $destination
+                ) : ?>
+
+                    <tr>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $destination['type_label']
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <strong>
+
+                                <?php echo esc_html(
+                                    $destination['label']
+                                ); ?>
+
+                            </strong>
+
+                        </td>
+
+                        <?php foreach ( array(
+                            'known_pence',
+                            'estimated_pence',
+                            'total_pence',
+                            'unreconciled_pence'
+                        ) as $key ) : ?>
+
+                            <td>
+
+                                <?php echo esc_html(
+                                    '£' .
+                                    plot31a_expense_pence_to_amount(
+                                        $destination[ $key ]
+                                    )
+                                ); ?>
+
+                            </td>
+
+                        <?php endforeach; ?>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+            <tfoot>
+
+                <tr>
+
+                    <th colspan="2">Total</th>
+
+                    <?php foreach ( array(
+                        'known_pence',
+                        'estimated_pence',
+                        'total_pence',
+                        'unreconciled_pence'
+                    ) as $key ) : ?>
+
+                        <th>
+
+                            <?php echo esc_html(
+                                '£' .
+                                plot31a_expense_pence_to_amount(
+                                    $totals[ $key ]
+                                )
+                            ); ?>
+
+                        </th>
+
+                    <?php endforeach; ?>
+
+                </tr>
+
+            </tfoot>
+
+        </table>
+
+    </div>
+
+    <?php if (
+        $totals['unreconciled_pence'] > 0
+    ) : ?>
+
+        <p style="color:#996800;">
+
+            <?php echo esc_html(
+                '£' .
+                plot31a_expense_pence_to_amount(
+                    $totals['unreconciled_pence']
+                )
+            ); ?>
+
+            of these allocations originate from
+            purchases that are not yet reconciled.
+            These figures should be treated as
+            provisional.
+
+        </p>
+
+    <?php endif; ?>
+
+    <p class="description">
+        Known and estimated costs together make up
+        the total allocated cost. Unreconciled costs
+        are already included in that total and must
+        not be added again.
+    </p>
 
     <?php
 }
