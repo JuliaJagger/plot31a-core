@@ -2254,3 +2254,119 @@ function plot31a_auto_end_notice() {
 
     echo '</div>';
 }
+
+/**
+ * Remove automatically created ending relationships
+ * when their growing event is withdrawn.
+ */
+function plot31a_remove_automatic_endings( $event_id ) {
+
+    $event_id = absint( $event_id );
+
+    if ( ! $event_id ) {
+        return;
+    }
+
+    $assignments = get_posts( array(
+        'post_type' => 'plot31a_assignment',
+        'post_status' => array(
+            'publish',
+            'draft',
+            'pending',
+            'private',
+            'future',
+            'trash',
+        ),
+        'posts_per_page' => -1,
+        'fields' => 'ids',
+        'meta_key' =>
+            '_plot31a_assignment_auto_end_event_id',
+        'meta_value' => $event_id,
+    ) );
+
+    foreach ( $assignments as $assignment_id ) {
+
+        $current_end = absint(
+            get_post_meta(
+                $assignment_id,
+                '_plot31a_assignment_end_event_id',
+                true
+            )
+        );
+
+        /*
+         * Remove the ending only if it still points
+         * to the automatically linked event.
+         */
+        if ( $current_end === $event_id ) {
+
+            delete_post_meta(
+                $assignment_id,
+                '_plot31a_assignment_end_event_id',
+                $event_id
+            );
+        }
+
+        /*
+         * Remove the obsolete automation marker.
+         */
+        delete_post_meta(
+            $assignment_id,
+            '_plot31a_assignment_auto_end_event_id',
+            $event_id
+        );
+    }
+}
+
+/**
+ * Handle growing events removed from published status.
+ */
+add_action(
+    'transition_post_status',
+    'plot31a_handle_withdrawn_ending_event',
+    10,
+    3
+);
+
+function plot31a_handle_withdrawn_ending_event(
+    $new_status,
+    $old_status,
+    $post
+) {
+
+    if (
+        'plot31a_event' !== $post->post_type ||
+        'publish' !== $old_status ||
+        'publish' === $new_status
+    ) {
+        return;
+    }
+
+    plot31a_remove_automatic_endings(
+        $post->ID
+    );
+}
+
+/**
+ * Handle permanent deletion of growing events.
+ */
+add_action(
+    'after_delete_post',
+    'plot31a_handle_deleted_ending_event',
+    10,
+    2
+);
+
+function plot31a_handle_deleted_ending_event(
+    $post_id,
+    $post
+) {
+
+    if ( 'plot31a_event' !== $post->post_type ) {
+        return;
+    }
+
+    plot31a_remove_automatic_endings(
+        $post_id
+    );
+}
