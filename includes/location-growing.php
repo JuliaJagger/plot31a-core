@@ -366,11 +366,48 @@ function plot31a_render_location_assignment_table( $items ) {
                             ); ?>
                         </td>
 
-                        <td>
-                            <?php echo esc_html(
-                                $end_date ?: 'Not recorded'
-                            ); ?>
-                        </td>
+<td>
+
+    <?php echo esc_html(
+        $end_date ?: 'Not recorded'
+    ); ?>
+
+    <?php if (
+        in_array(
+            $item['status'],
+            array( 'active', 'planned' ),
+            true
+        )
+    ) :
+
+        $expected = get_post_meta(
+            $item['assignment_id'],
+            '_plot31a_assignment_expected_clearance',
+            true
+        );
+
+        if ( $expected ) :
+    ?>
+
+        <br>
+
+        <span style="color:#646970;">
+
+            Expected:
+
+            <?php echo esc_html(
+                plot31a_event_display_date(
+                    $expected
+                )
+            ); ?>
+
+        </span>
+
+        <?php endif; ?>
+
+    <?php endif; ?>
+
+</td>
 
                         <td>
                             <?php echo esc_html( $quantity ); ?>
@@ -395,7 +432,25 @@ function plot31a_render_location_assignment_table( $items ) {
                                     $item['assignment_id']
                                 )
                             ); ?>">Assignment</a>
+<?php if ( in_array(
+    $item['status'],
+    array( 'active', 'planned' ),
+    true
+) ) : ?>
 
+    <br>
+
+    <a href="<?php echo esc_url(
+        plot31a_clearance_editor_url(
+            $item['assignment_id']
+        )
+    ); ?>">
+
+        Edit expected clearance
+
+    </a>
+
+<?php endif; ?>
 <?php if (
     'planned' === $item['status'] &&
     in_array(
