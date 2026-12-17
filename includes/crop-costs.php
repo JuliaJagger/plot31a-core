@@ -168,6 +168,14 @@ function plot31a_render_crop_costs() {
 
     $records = plot31a_get_crop_cost_summaries();
 
+    $filter_data = plot31a_filter_crop_cost_records(
+        $records
+    );
+    
+    $records = $filter_data['records'];
+    $options = $filter_data['options'];
+    $filters = $filter_data['filters'];
+    
     $totals = array(
         'seed_pence' => 0,
         'other_pence' => 0,
@@ -209,12 +217,115 @@ function plot31a_render_crop_costs() {
             general plot expenditure are excluded.
         </p>
 
+        <form method="get"
+              action="<?php echo esc_url(
+                  admin_url( 'admin.php' )
+              ); ?>"
+              style="display:flex;
+                     flex-wrap:wrap;
+                     align-items:flex-end;
+                     gap:12px;
+                     margin:20px 0;">
+
+            <input type="hidden"
+                   name="page"
+                   value="plot31a-crop-costs">
+
+            <?php
+
+            $labels = array(
+                'season' => 'Growing season',
+                'crop_id' => 'Crop type',
+            );
+
+            foreach ( $labels as $key => $label ) :
+
+                ?>
+
+                <div>
+
+                    <label for="<?php echo esc_attr(
+                        'crop_cost_' . $key
+                    ); ?>">
+
+                        <strong>
+
+                            <?php echo esc_html(
+                                $label
+                            ); ?>
+
+                        </strong>
+
+                    </label>
+
+                    <br>
+
+                    <select
+                        id="<?php echo esc_attr(
+                            'crop_cost_' . $key
+                        ); ?>"
+                        name="<?php echo esc_attr(
+                            'crop_cost_' . $key
+                        ); ?>">
+
+                        <option value="">All</option>
+
+                        <?php foreach (
+                            $options[ $key ]
+                            as $value => $option_label
+                        ) : ?>
+
+                            <option
+                                value="<?php echo esc_attr(
+                                    $value
+                                ); ?>"
+                                <?php selected(
+                                    $filters[ $key ],
+                                    (string) $value
+                                ); ?>>
+
+                                <?php echo esc_html(
+                                    $option_label
+                                ); ?>
+
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+
+                </div>
+
+            <?php endforeach; ?>
+
+            <button type="submit"
+                    class="button button-primary">
+
+                Apply filters
+
+            </button>
+
+            <a class="button"
+               href="<?php echo esc_url(
+                   admin_url(
+                       'admin.php?page=plot31a-crop-costs'
+                   )
+               ); ?>">
+
+                Reset filters
+
+            </a>
+
+        </form>
+        
         <?php if ( empty( $records ) ) : ?>
-
-            <p>No direct crop expenditure recorded yet.</p>
-
+        
+            <p>No crop expenditure matches the selected filters.</p>
+        
+            </div>
+        
             <?php return; ?>
-
+        
         <?php endif; ?>
 
         <div style="overflow-x:auto;">
@@ -294,7 +405,7 @@ function plot31a_render_crop_costs() {
 
                     <tr>
 
-                        <th>Total across all seasons</th>
+                        <th>Total for selected records</th>>
 
                         <?php foreach (
                             $columns as $key => $label
@@ -332,4 +443,98 @@ function plot31a_render_crop_costs() {
     </div>
 
     <?php
+}
+/**
+ * Build and apply filters to crop costing records.
+ */
+function plot31a_filter_crop_cost_records( $records ) {
+
+    $options = array(
+        'season' => array(),
+        'crop_id' => array(),
+    );
+
+    foreach ( $records as $record ) {
+
+        $season = '' !== (string) $record['season']
+            ? (string) $record['season']
+            : 'unknown';
+
+        $options['season'][ $season ] =
+            'unknown' === $season
+                ? 'Unknown season'
+                : $season;
+
+        $crop_id = absint( $record['crop_id'] );
+
+        $crop = $crop_id
+            ? get_post( $crop_id )
+            : null;
+
+        $options['crop_id'][ $crop_id ] =
+            $crop && 'plot31a_crop' === $crop->post_type
+                ? $crop->post_title
+                : 'Unavailable crop (ID: ' .
+                    $crop_id . ')';
+    }
+
+    krsort( $options['season'], SORT_NUMERIC );
+
+    natcasesort( $options['crop_id'] );
+
+    $filters = array();
+
+    foreach ( $options as $key => $choices ) {
+
+        $parameter = 'crop_cost_' . $key;
+
+        $value =
+            isset( $_GET[ $parameter ] ) &&
+            is_string( $_GET[ $parameter ] )
+                ? sanitize_text_field(
+                    wp_unslash(
+                        $_GET[ $parameter ]
+                    )
+                  )
+                : '';
+
+        $filters[ $key ] =
+            array_key_exists( $value, $choices )
+                ? $value
+                : '';
+    }
+
+    $records = array_filter(
+        $records,
+        function ( $record ) use ( $filters ) {
+
+            $season =
+                '' !== (string) $record['season']
+                    ? (string) $record['season']
+                    : 'unknown';
+
+            if (
+                '' !== $filters['season'] &&
+                $season !== $filters['season']
+            ) {
+                return false;
+            }
+
+            if (
+                '' !== $filters['crop_id'] &&
+                (string) $record['crop_id']
+                    !== $filters['crop_id']
+            ) {
+                return false;
+            }
+
+            return true;
+        }
+    );
+
+    return array(
+        'records' => $records,
+        'options' => $options,
+        'filters' => $filters,
+    );
 }
