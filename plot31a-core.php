@@ -13,6 +13,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/includes/setup.php';
 require_once __DIR__ . '/includes/plot-features.php';
 require_once __DIR__ . '/includes/plot-map.php';
+require_once __DIR__ . '/includes/public-plot-map.php';
 require_once __DIR__ . '/includes/equipment.php';
 require_once __DIR__ . '/includes/layout-editor.php';
 require_once __DIR__ . '/includes/crops.php';
