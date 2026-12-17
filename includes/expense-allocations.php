@@ -307,10 +307,6 @@ function plot31a_register_allocation_editor() {
         'plot31a_render_allocation_editor'
     );
 
-    remove_submenu_page(
-        'plot31a-dashboard',
-        'plot31a-allocation-editor'
-    );
 }
 
 /**
