@@ -1655,3 +1655,174 @@ function plot31a_render_crop_harvest_summary( $records ) {
 
     <?php
 }
+/**
+ * Render harvest statistics for a growing location.
+ */
+function plot31a_render_feature_harvest_summary( $feature_id ) {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    $feature_id = absint( $feature_id );
+
+    if ( 'plot31a_feature' !== get_post_type( $feature_id ) ) {
+        return;
+    }
+
+    $feature_type = get_post_meta(
+        $feature_id,
+        '_plot31a_feature_type',
+        true
+    );
+
+    $growing_types = array(
+        'raised_bed',
+        'ground_bed',
+        'polytunnel',
+        'greenhouse',
+        'container',
+        'home',
+        'other',
+    );
+
+    if ( ! in_array(
+        $feature_type,
+        $growing_types,
+        true
+    ) ) {
+        return;
+    }
+
+    $data = plot31a_harvest_get_records();
+
+    $records = array_values(
+        array_filter(
+            $data['records'],
+            function ( $record ) use ( $feature_id ) {
+
+                return absint(
+                    $record['location_id']
+                ) === $feature_id;
+            }
+        )
+    );
+
+    $summary = plot31a_harvest_summarise_by_crop(
+        $records
+    );
+
+    $total_grams = 0;
+    $weighed = 0;
+
+    foreach ( $summary as $item ) {
+
+        $total_grams += $item['weight_g'];
+        $weighed += $item['weighed'];
+    }
+
+    ?>
+
+    <h2>Harvests from this location</h2>
+
+    <p>
+        All-time harvest statistics for this growing location.
+        Only validated actual harvests are included.
+    </p>
+
+    <?php if ( empty( $records ) ) : ?>
+
+        <p>No validated harvests recorded for this location yet.</p>
+
+        <?php return; ?>
+
+    <?php endif; ?>
+
+    <div style="display:flex; flex-wrap:wrap;
+                gap:16px; margin:20px 0;">
+
+        <div style="background:#fff;
+                    border:1px solid #ddd;
+                    padding:18px; min-width:160px;">
+
+            <h3>Recorded weight</h3>
+
+            <p style="font-size:26px; font-weight:bold;">
+
+                <?php echo esc_html(
+                    $weighed
+                        ? number_format_i18n(
+                            $total_grams / 1000,
+                            3
+                          ) . ' kg'
+                        : 'Not recorded'
+                ); ?>
+
+            </p>
+
+            <p>
+                <?php echo esc_html( $weighed ); ?>
+                of
+                <?php echo esc_html( count( $records ) ); ?>
+                harvests weighed
+            </p>
+
+        </div>
+
+        <div style="background:#fff;
+                    border:1px solid #ddd;
+                    padding:18px; min-width:160px;">
+
+            <h3>Harvest events</h3>
+
+            <p style="font-size:26px; font-weight:bold;">
+
+                <?php echo esc_html(
+                    count( $records )
+                ); ?>
+
+            </p>
+
+        </div>
+
+        <div style="background:#fff;
+                    border:1px solid #ddd;
+                    padding:18px; min-width:160px;">
+
+            <h3>Crops harvested</h3>
+
+            <p style="font-size:26px; font-weight:bold;">
+
+                <?php echo esc_html(
+                    count( $summary )
+                ); ?>
+
+            </p>
+
+        </div>
+
+    </div>
+
+    <?php plot31a_render_crop_harvest_summary( $records ); ?>
+
+    <p>
+
+        <a class="button"
+           href="<?php echo esc_url(
+               add_query_arg(
+                   array(
+                       'page' => 'plot31a-harvests',
+                       'harvest_location_id' => $feature_id,
+                   ),
+                   admin_url( 'admin.php' )
+               )
+           ); ?>">
+
+            View all harvests from this location
+
+        </a>
+
+    </p>
+
+    <?php
+}
