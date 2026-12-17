@@ -203,6 +203,9 @@ function plot31a_render_crop_costs() {
         'unreconciled_pence' => 'Provisional portion',
         'harvest_count' => 'Harvests',
         'weight_g' => 'Recorded yield',
+        'recorded_quantity' => 'Recorded quantity',
+        'cost_per_kg' => 'Direct cost/kg',
+        'cost_per_unit' => 'Direct cost/unit',
     );
 
     ?>
@@ -443,6 +446,16 @@ function plot31a_render_crop_costs() {
             They must not be added again.
             Provisional costs originate from
             unreconciled purchases.
+        </p>
+
+        <p class="description">
+            Direct cost rates are calculated using recorded
+            crop expenditure and recorded harvest measurements
+            for the selected growing season, to date.
+            Figures with incomplete measurements or
+            provisional costs are indicative only.
+            Shared supplies, feature construction expenditure
+            and unallocated expenses are excluded.
         </p>
 
     </div>
@@ -733,6 +746,46 @@ function plot31a_crop_performance_value(
     $key
 ) {
 
+    /**
+     * Format individual quantities and cost rates.
+     */
+    if ( in_array(
+        $key,
+        array(
+            'recorded_quantity',
+            'cost_per_kg',
+            'cost_per_unit'
+        ),
+        true
+    ) ) {
+
+        /**
+         * Do not calculate combined rates or quantities
+         * across the entire report.
+         */
+        if ( ! array_key_exists(
+            'cost_recorded',
+            $record
+        ) ) {
+
+            return '—';
+        }
+
+        if ( 'recorded_quantity' === $key ) {
+
+            return plot31a_crop_recorded_quantity_display(
+                $record
+            );
+        }
+
+        return plot31a_crop_cost_rate_display(
+            $record,
+            'cost_per_kg' === $key
+                ? 'kg'
+                : 'unit'
+        );
+    }
+    
     if ( 'harvest_count' === $key ) {
 
         return (string) $record['harvest_count'];
@@ -763,4 +816,161 @@ function plot31a_crop_performance_value(
         plot31a_expense_pence_to_amount(
             $record[ $key ]
         );
+}
+/**
+ * Calculate direct crop cost per kilogram or unit.
+ */
+function plot31a_crop_cost_rate_display(
+    $record,
+    $basis
+) {
+
+    if ( empty( $record['cost_recorded'] ) ) {
+
+        return 'Not recorded';
+    }
+
+    $cost_pence = $record['total_pence'];
+
+    $notes = array();
+
+    if (
+        $record['estimated_pence'] > 0 ||
+        $record['unreconciled_pence'] > 0
+    ) {
+
+        $notes[] = 'provisional cost';
+    }
+
+    if ( 'kg' === $basis ) {
+
+        if ( $record['weight_g'] <= 0 ) {
+
+            return 'No recorded weight';
+        }
+
+        $cost_per_kg =
+            ( $cost_pence / 100 ) /
+            ( $record['weight_g'] / 1000 );
+
+        $result = '£' .
+            number_format_i18n(
+                $cost_per_kg,
+                2
+            ) . '/kg';
+
+        if (
+            $record['weighed'] <
+            $record['harvest_count']
+        ) {
+
+            $notes[] = 'partial weight';
+        }
+
+    } elseif ( 'unit' === $basis ) {
+
+        $quantities =
+            $record['quantities'] ?? array();
+
+        if ( empty( $quantities ) ) {
+
+            return 'No recorded quantity';
+        }
+
+        if ( count( $quantities ) !== 1 ) {
+
+            return 'Mixed quantity units';
+        }
+
+        $unit = array_key_first( $quantities );
+
+        $quantity = $quantities[ $unit ];
+
+        $unit_labels = array(
+            'items' => 'item',
+            'heads' => 'head',
+            'bulbs' => 'bulb',
+            'roots' => 'root',
+            'pods' => 'pod',
+            'bunches' => 'bunch',
+            'cobs' => 'cob',
+            'stems' => 'stem',
+        );
+
+        if (
+            ! isset( $unit_labels[ $unit ] ) ||
+            $quantity <= 0
+        ) {
+
+            return 'Unit unspecified';
+        }
+
+        $cost_per_unit =
+            $cost_pence / $quantity;
+
+        if ( $cost_per_unit < 100 ) {
+
+            $result = number_format_i18n(
+                $cost_per_unit,
+                2
+            ) . 'p/' . $unit_labels[ $unit ];
+
+        } else {
+
+            $result = '£' .
+                number_format_i18n(
+                    $cost_per_unit / 100,
+                    2
+                ) . '/' . $unit_labels[ $unit ];
+        }
+
+        if (
+            $record['quantity_recorded'] <
+            $record['harvest_count']
+        ) {
+
+            $notes[] = 'partial quantity';
+        }
+
+    } else {
+
+        return 'Not applicable';
+    }
+
+    if ( ! empty( $notes ) ) {
+
+        $result .= ' (' .
+            implode( '; ', $notes ) . ')';
+    }
+
+    return $result;
+}
+/**
+ * Display recorded harvest quantities by unit.
+ */
+function plot31a_crop_recorded_quantity_display(
+    $record
+) {
+
+    $quantities =
+        $record['quantities'] ?? array();
+
+    if ( empty( $quantities ) ) {
+
+        return 'Not recorded';
+    }
+
+    $units = plot31a_harvest_units();
+
+    $parts = array();
+
+    foreach ( $quantities as $unit => $quantity ) {
+
+        $parts[] =
+            number_format_i18n( $quantity ) .
+            ' ' .
+            ( $units[ $unit ] ?? 'Unknown unit' );
+    }
+
+    return implode( '; ', $parts );
 }
