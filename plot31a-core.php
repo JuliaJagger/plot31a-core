@@ -70,3 +70,124 @@ function plot31a_render_dashboard() {
     </div>
     <?php
 }
+/**
+ * Organise the Plot31a administration menu.
+ */
+add_action(
+    'admin_menu',
+    'plot31a_organise_admin_menu',
+    999
+);
+
+function plot31a_organise_admin_menu() {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    global $submenu;
+
+    $parent = 'plot31a-dashboard';
+
+    if ( empty( $submenu[ $parent ] ) ) {
+        return;
+    }
+
+    /*
+     * Ensure the dashboard has its own submenu entry.
+     */
+    $dashboard_exists = false;
+
+    foreach ( $submenu[ $parent ] as $item ) {
+
+        if ( $parent === $item[2] ) {
+            $dashboard_exists = true;
+            break;
+        }
+    }
+
+    if ( ! $dashboard_exists ) {
+
+        add_submenu_page(
+            $parent,
+            'Plot31a Dashboard',
+            'Dashboard',
+            'manage_options',
+            $parent,
+            'plot31a_render_dashboard'
+        );
+    }
+
+    /*
+     * Define the preferred display order.
+     */
+    $preferred_order = array(
+
+        // Dashboard.
+        'Dashboard',
+
+        // The Plot.
+        'Plot Map',
+        'Plot Features',
+        'Feature Overview',
+        'Equipment',
+        'Layout Editor',
+
+        // Growing.
+        'Crop Catalogue',
+        'Crop Varieties',
+        'Crop Overview',
+        'Growing Batches',
+        'Growing Events',
+        'Location Assignments',
+        'Harvests',
+
+        // Finances.
+        'Expenses Dashboard',
+        'Expenses',
+        'Crop Costs',
+        'Manage Cost Allocations',
+    );
+
+    $remaining = $submenu[ $parent ];
+    $ordered   = array();
+
+    /*
+     * Position and label the existing dashboard.
+     */
+    foreach ( $remaining as $key => $item ) {
+
+        if ( $parent === $item[2] ) {
+            $remaining[ $key ][0] = 'Dashboard';
+        }
+    }
+
+    /*
+     * Reorder existing menu entries without
+     * changing their URLs or capabilities.
+     */
+    foreach ( $preferred_order as $label ) {
+
+        foreach ( $remaining as $key => $item ) {
+
+            if ( $label === trim(
+                wp_strip_all_tags( $item[0] )
+            ) ) {
+
+                $ordered[] = $item;
+
+                unset( $remaining[ $key ] );
+
+                break;
+            }
+        }
+    }
+
+    /*
+     * Retain any new or unrecognised menu items.
+     */
+    $submenu[ $parent ] = array_merge(
+        $ordered,
+        array_values( $remaining )
+    );
+}
