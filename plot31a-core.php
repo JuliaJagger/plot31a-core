@@ -31,6 +31,7 @@ require_once __DIR__ . '/includes/expense-allocations.php';
 require_once __DIR__ . '/includes/expense-reports.php';
 require_once __DIR__ . '/includes/crop-costs.php';
 require_once __DIR__ . '/includes/crop-overview.php';
+require_once __DIR__ . '/includes/planting-workflow.php';
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
@@ -479,6 +480,7 @@ function plot31a_organise_admin_menu() {
         'Layout Editor',
 
         // Growing.
+        'Planting',
         'Crop Catalogue',
         'Crop Varieties',
         'Crop Overview',
