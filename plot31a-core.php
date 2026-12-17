@@ -1,4 +1,3 @@
-
 <?php
 /**
  * Plugin Name: Plot31a Core
@@ -48,26 +47,372 @@ function plot31a_register_admin_menu() {
 }
 
 function plot31a_render_dashboard() {
+
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_die( 'Access denied.' );
     }
+
+    global $submenu;
+
+    /*
+     * Retrieve existing Plot31a administration links.
+     */
+    $links = array();
+
+    foreach (
+        $submenu['plot31a-dashboard'] ?? array()
+        as $item
+    ) {
+
+        if ( ! current_user_can( $item[1] ) ) {
+            continue;
+        }
+
+        $label = trim(
+            wp_strip_all_tags( $item[0] )
+        );
+
+        $slug = $item[2];
+
+        if ( preg_match(
+            '/^[a-z0-9_-]+\.php(?:\?|$)/i',
+            $slug
+        ) ) {
+
+            $url = admin_url( $slug );
+
+        } else {
+
+            $url = add_query_arg(
+                'page',
+                $slug,
+                admin_url( 'admin.php' )
+            );
+        }
+
+        $links[ $label ] = $url;
+    }
+
+    /*
+     * Quick recording actions.
+     */
+    $links['Record a harvest'] = admin_url(
+        'post-new.php?post_type=plot31a_event'
+    );
+
+    $links['Record a purchase'] = admin_url(
+        'post-new.php?post_type=plot31a_purchase'
+    );
+
+    /*
+     * Existing WordPress content.
+     */
+    $links['Write journal entry'] = admin_url(
+        'post-new.php'
+    );
+
+    $links['Manage journal entries'] = admin_url(
+        'edit.php'
+    );
+
+    $links['Write a recipe'] = admin_url(
+        'post-new.php'
+    );
+
+    $links['Write a building article'] = admin_url(
+        'post-new.php'
+    );
+
+    /*
+     * Connect to the existing Recipes category.
+     */
+    $recipe_category = get_category_by_slug(
+        'recipes'
+    );
+
+    if ( $recipe_category ) {
+
+        $links['Manage recipes'] = add_query_arg(
+            'cat',
+            $recipe_category->term_id,
+            admin_url( 'edit.php' )
+        );
+
+        $recipe_url = get_category_link(
+            $recipe_category->term_id
+        );
+
+        if ( ! is_wp_error( $recipe_url ) ) {
+
+            $links['Browse recipes'] = $recipe_url;
+        }
+    }
+
+    /*
+     * Connect to an existing Building category,
+     * if one can be identified.
+     */
+    $building_category = get_category_by_slug(
+        'building'
+    );
+
+    if ( ! $building_category ) {
+
+        $building_category = get_category_by_slug(
+            'building-things'
+        );
+    }
+
+    if ( $building_category ) {
+
+        $links['Manage building articles'] = add_query_arg(
+            'cat',
+            $building_category->term_id,
+            admin_url( 'edit.php' )
+        );
+    }
+
+    /*
+     * Dashboard sections.
+     */
+    $groups = array(
+
+        'The Plot' => array(
+            'icon' => 'dashicons-location-alt',
+            'items' => array(
+                'Plot Map',
+                'Plot Features',
+                'Feature Overview',
+                'Equipment',
+                'Layout Editor',
+            ),
+        ),
+
+        'Growing' => array(
+            'icon' => 'dashicons-palmtree',
+            'items' => array(
+                'Crop Overview',
+                'Crop Catalogue',
+                'Crop Varieties',
+                'Growing Batches',
+                'Growing Events',
+                'Location Assignments',
+            ),
+        ),
+
+        'Harvests' => array(
+            'icon' => 'dashicons-carrot',
+            'items' => array(
+                'Record a harvest',
+                'Harvests',
+                'Crop Costs',
+            ),
+            'description' =>
+                'Select Harvested when recording a harvest event.',
+        ),
+
+        'Expenses' => array(
+            'icon' => 'dashicons-chart-pie',
+            'items' => array(
+                'Record a purchase',
+                'Expenses Dashboard',
+                'Expenses',
+                'Crop Costs',
+            ),
+        ),
+
+        'Journal' => array(
+            'icon' => 'dashicons-edit-page',
+            'items' => array(
+                'Write journal entry',
+                'Manage journal entries',
+            ),
+        ),
+
+        'Recipes' => array(
+            'icon' => 'dashicons-food',
+            'items' => array(
+                'Write a recipe',
+                'Manage recipes',
+                'Browse recipes',
+            ),
+            'description' =>
+                'Use your existing recipe pattern and Recipes category.',
+        ),
+
+        'Building' => array(
+            'icon' => 'dashicons-hammer',
+            'items' => array(
+                'Write a building article',
+                'Manage building articles',
+            ),
+            'description' =>
+                'Dedicated building project records will be added later.',
+        ),
+
+    );
+
     ?>
+
     <div class="wrap">
+
         <h1>Welcome to Plot31a</h1>
-        <p>Digging, growing, building, and making it up as I go!</p>
 
-        <h2>Allotment Management</h2>
-        <ul>
-            <li>The Plot</li>
-            <li>Growing</li>
-            <li>Harvests</li>
-            <li>Expenses</li>
-            <li>Recipes</li>
-            <li>Building Projects</li>
-        </ul>
+        <p style="font-size:15px;">
+            <em>
+                Digging, growing, building,
+                and making it up as I go!
+            </em>
+        </p>
 
-        <p>Plot31a Core — Version 0.1.0-dev</p>
+        <style>
+            .plot31a-dashboard-grid {
+                display: grid;
+                grid-template-columns:
+                    repeat(auto-fit, minmax(260px, 1fr));
+                gap: 20px;
+                max-width: 1100px;
+                margin-top: 25px;
+            }
+
+            .plot31a-dashboard-card {
+                background: #fff;
+                border: 1px solid #dcdcde;
+                border-top: 4px solid #88ad72;
+                border-radius: 6px;
+                padding: 20px;
+            }
+
+            .plot31a-dashboard-card h2 {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-top: 0;
+                font-size: 18px;
+            }
+
+            .plot31a-dashboard-card h2 .dashicons {
+                color: #658b50;
+                font-size: 24px;
+                width: 24px;
+                height: 24px;
+            }
+
+            .plot31a-dashboard-card ul {
+                margin-bottom: 0;
+            }
+
+            .plot31a-dashboard-card li {
+                margin: 0;
+                border-bottom: 1px solid #eee;
+            }
+
+            .plot31a-dashboard-card li:last-child {
+                border-bottom: 0;
+            }
+
+            .plot31a-dashboard-card li a {
+                display: block;
+                padding: 10px 0;
+                text-decoration: none;
+            }
+
+            .plot31a-dashboard-card li a:hover {
+                text-decoration: underline;
+                color: #416b32;
+            }
+        </style>
+
+        <div class="plot31a-dashboard-grid">
+
+            <?php foreach (
+                $groups as $heading => $group
+            ) : ?>
+
+                <section class="plot31a-dashboard-card">
+
+                    <h2>
+
+                        <span
+                            class="dashicons <?php
+                                echo esc_attr(
+                                    $group['icon']
+                                );
+                            ?>"
+                            aria-hidden="true">
+                        </span>
+
+                        <?php echo esc_html( $heading ); ?>
+
+                    </h2>
+
+                    <ul>
+
+                        <?php foreach (
+                            $group['items'] as $label
+                        ) : ?>
+
+                            <?php if (
+                                isset( $links[ $label ] )
+                            ) : ?>
+
+                                <li>
+
+                                    <a href="<?php
+                                        echo esc_url(
+                                            $links[ $label ]
+                                        );
+                                    ?>">
+
+                                        <?php echo esc_html(
+                                            $label
+                                        ); ?>
+
+                                    </a>
+
+                                </li>
+
+                            <?php endif; ?>
+
+                        <?php endforeach; ?>
+
+                    </ul>
+
+                    <?php if (
+                        ! empty( $group['description'] )
+                    ) : ?>
+
+                        <p class="description">
+
+                            <?php echo esc_html(
+                                $group['description']
+                            ); ?>
+
+                        </p>
+
+                    <?php endif; ?>
+
+                </section>
+
+            <?php endforeach; ?>
+
+        </div>
+
+        <p style="margin-top:25px;">
+
+            <a class="button button-secondary"
+               href="<?php echo esc_url(
+                   home_url( '/' )
+               ); ?>">
+
+                View Plot31a website
+
+            </a>
+
+        </p>
+
     </div>
+
     <?php
 }
 /**
