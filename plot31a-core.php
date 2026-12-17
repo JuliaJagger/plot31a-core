@@ -29,6 +29,8 @@ require_once __DIR__ . '/includes/harvests.php';
 require_once __DIR__ . '/includes/expenses.php';
 require_once __DIR__ . '/includes/expense-items.php';
 require_once __DIR__ . '/includes/expense-allocations.php';
+require_once __DIR__ . '/includes/expense-reports.php';
+
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
