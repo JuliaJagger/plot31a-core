@@ -331,3 +331,268 @@ function plot31a_render_expense_items( $post ) {
 
     <?php
 }
+/**
+ * Validate and save individual expense items.
+ */
+add_action(
+    'save_post_plot31a_purchase',
+    'plot31a_save_expense_items',
+    20
+);
+
+function plot31a_save_expense_items( $post_id ) {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        ! current_user_can( 'edit_post', $post_id ) ||
+        wp_is_post_revision( $post_id ) ||
+        wp_is_post_autosave( $post_id ) ||
+        ! isset( $_POST['plot31a_expense_items_nonce'] ) ||
+        ! is_string( $_POST['plot31a_expense_items_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_expense_items_nonce']
+                )
+            ),
+            'plot31a_save_expense_items'
+        ) ||
+        ! isset( $_POST['plot31a_expense_items_complete'] ) ||
+        '1' !== $_POST['plot31a_expense_items_complete']
+    ) {
+        return;
+    }
+
+    $submitted = isset( $_POST['plot31a_items'] )
+        ? wp_unslash( $_POST['plot31a_items'] )
+        : array();
+
+    if (
+        ! is_array( $submitted ) ||
+        count( $submitted ) > 100
+    ) {
+
+        plot31a_expense_items_save_error();
+
+        return;
+    }
+
+    $existing = get_post_meta(
+        $post_id,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    $existing_by_id = array();
+
+    if ( is_array( $existing ) ) {
+
+        foreach ( $existing as $item ) {
+
+            if ( ! empty( $item['id'] ) ) {
+
+                $existing_by_id[ $item['id'] ] = $item;
+            }
+        }
+    }
+
+    $categories = plot31a_expense_categories();
+
+    $items = array();
+    $used_ids = array();
+
+    foreach ( $submitted as $row ) {
+
+        if ( ! is_array( $row ) ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        $values = array();
+
+        foreach ( array(
+            'id',
+            'description',
+            'category',
+            'quantity',
+            'unit',
+            'total'
+        ) as $key ) {
+
+            if (
+                ! isset( $row[ $key ] ) ||
+                ! is_string( $row[ $key ] )
+            ) {
+
+                plot31a_expense_items_save_error();
+
+                return;
+            }
+
+            $values[ $key ] = sanitize_text_field(
+                $row[ $key ]
+            );
+        }
+
+        /**
+         * Ignore completely empty new rows.
+         */
+        if (
+            '' === $values['id'] &&
+            '' === $values['description'] &&
+            '' === $values['category'] &&
+            '' === $values['quantity'] &&
+            '' === $values['unit'] &&
+            '' === $values['total']
+        ) {
+            continue;
+        }
+
+        /**
+         * Require a description and valid category.
+         */
+        if (
+            '' === $values['description'] ||
+            ! array_key_exists(
+                $values['category'],
+                $categories
+            )
+        ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        /**
+         * Validate optional quantity.
+         */
+        if (
+            '' !== $values['quantity'] &&
+            (
+                ! preg_match(
+                    '/^\d{1,6}(?:\.\d{1,3})?$/D',
+                    $values['quantity']
+                ) ||
+                (float) $values['quantity'] <= 0
+            )
+        ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        /**
+         * Validate the item cost.
+         */
+        $total = plot31a_expense_amount_to_pence(
+            $values['total']
+        );
+
+        if ( false === $total ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        /**
+         * Preserve existing item identifiers.
+         */
+        $id = $values['id'];
+
+        if ( '' === $id ) {
+
+            $id = wp_generate_uuid4();
+
+        } elseif (
+            ! isset( $existing_by_id[ $id ] ) ||
+            isset( $used_ids[ $id ] )
+        ) {
+
+            plot31a_expense_items_save_error();
+
+            return;
+        }
+
+        $used_ids[ $id ] = true;
+
+        $items[] = array_merge(
+            $existing_by_id[ $id ] ?? array(),
+            array(
+                'id' => $id,
+                'description' => $values['description'],
+                'category' => $values['category'],
+                'quantity' => $values['quantity'],
+                'unit' => $values['unit'],
+                'total_pence' => $total,
+            )
+        );
+    }
+
+    /**
+     * Save only after all rows have passed validation.
+     */
+    update_post_meta(
+        $post_id,
+        '_plot31a_purchase_items',
+        $items
+    );
+}
+/**
+ * Flag an invalid expense item submission.
+ */
+function plot31a_expense_items_save_error() {
+
+    add_filter(
+        'redirect_post_location',
+        function ( $location ) {
+
+            return add_query_arg(
+                'plot31a_expense_items_error',
+                '1',
+                $location
+            );
+        }
+    );
+}
+
+/**
+ * Display expense item validation messages.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_expense_items_validation_notice'
+);
+
+function plot31a_expense_items_validation_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_purchase' !== $screen->post_type ||
+        ! isset( $_GET['plot31a_expense_items_error'] ) ||
+        '1' !== $_GET['plot31a_expense_items_error']
+    ) {
+        return;
+    }
+
+    ?>
+
+    <div class="notice notice-error is-dismissible">
+
+        <p>
+            Expense items were not saved.
+            Please check that every item has a
+            description and category, and that
+            quantities and amounts are valid.
+        </p>
+
+    </div>
+
+    <?php
+}
