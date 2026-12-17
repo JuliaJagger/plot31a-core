@@ -163,6 +163,10 @@ function plot31a_render_cost_allocations( $post ) {
         Allocate expense item costs to plot features,
         crops, equipment or shared supplies.
     </p>
+    
+    <?php plot31a_render_purchase_allocation_summary(
+        $post->ID
+    ); ?>
 
     <div style="overflow-x:auto;">
 
@@ -202,6 +206,11 @@ function plot31a_render_cost_allocations( $post ) {
                                 ); ?>
 
                             </strong>
+
+                        <?php plot31a_render_item_allocation_breakdown(
+                            $item
+                        ); ?>
+                            
                         </td>
 
                         <td>
@@ -1417,6 +1426,331 @@ function plot31a_render_allocation_notice() {
         </p>
 
     </div>
+
+    <?php
+}
+/**
+ * Generate a readable allocation destination label.
+ */
+function plot31a_allocation_destination_label(
+    $allocation
+) {
+
+    $type = $allocation['type'] ?? '';
+
+    $target_id = absint(
+        $allocation['target_id'] ?? 0
+    );
+
+    if ( 'shared' === $type ) {
+
+        return 'Shared supplies';
+    }
+
+    if ( 'general' === $type ) {
+
+        return 'General plot costs';
+    }
+
+    $post_types = array(
+        'feature' => 'plot31a_feature',
+        'crop_season' => 'plot31a_crop',
+        'equipment' => 'plot31a_equipment',
+    );
+
+    if ( ! isset( $post_types[ $type ] ) ) {
+
+        return 'Unknown allocation destination';
+    }
+
+    $target = $target_id
+        ? get_post( $target_id )
+        : null;
+
+    if (
+        ! $target ||
+        $target->post_type !== $post_types[ $type ]
+    ) {
+
+        return 'Unavailable destination (ID: ' .
+            $target_id . ')';
+    }
+
+    $label = $target->post_title;
+
+    if ( 'crop_season' === $type ) {
+
+        $label .= ' — ' .
+            ( $allocation['season'] ?? 'Unknown season' );
+    }
+
+    if ( 'publish' !== $target->post_status ) {
+
+        $label .= ' (unavailable)';
+    }
+
+    return $label;
+}
+/**
+ * Display the allocation breakdown for an expense item.
+ */
+function plot31a_render_item_allocation_breakdown(
+    $item
+) {
+
+    $allocations = $item['allocations'] ?? array();
+
+    if ( empty( $allocations ) ) {
+        return;
+    }
+
+    $bases = plot31a_expense_allocation_bases();
+
+    ?>
+
+    <ul style="margin:8px 0 0 14px;
+               font-size:12px;">
+
+        <?php foreach ( $allocations as $allocation ) : ?>
+
+            <li style="margin-bottom:5px;">
+
+                <?php echo esc_html(
+                    plot31a_allocation_destination_label(
+                        $allocation
+                    )
+                ); ?>
+
+                —
+
+                <strong>
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $allocation['amount_pence']
+                        )
+                    ); ?>
+
+                </strong>
+
+                <?php if (
+                    'estimated' ===
+                    ( $allocation['basis'] ?? '' )
+                ) : ?>
+
+                    <span style="color:#996800;">
+                        (Estimated)
+                    </span>
+
+                <?php endif; ?>
+
+                <?php if (
+                    ! empty( $allocation['notes'] )
+                ) : ?>
+
+                    <div style="color:#646970;">
+
+                        <?php echo esc_html(
+                            $allocation['notes']
+                        ); ?>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </li>
+
+        <?php endforeach; ?>
+
+    </ul>
+
+    <?php
+}
+/**
+ * Aggregate allocation statistics for a purchase.
+ */
+function plot31a_purchase_allocation_summary(
+    $purchase_id
+) {
+
+    $items = get_post_meta(
+        $purchase_id,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    $items = is_array( $items )
+        ? $items
+        : array();
+
+    $summary = array(
+        'item_count' => count( $items ),
+        'known_item_costs' => 0,
+        'allocated' => 0,
+        'unallocated' => 0,
+        'unknown_costs' => 0,
+        'estimated_allocations' => 0,
+        'over_allocated' => 0,
+    );
+
+    foreach ( $items as $item ) {
+
+        $details =
+            plot31a_expense_item_allocation_summary(
+                $item
+            );
+
+        $summary['allocated'] +=
+            $details['allocated'];
+
+        if (
+            null === $details['total'] ||
+            '' === $details['total']
+        ) {
+
+            $summary['unknown_costs']++;
+
+        } else {
+
+            $summary['known_item_costs'] +=
+                $details['total'];
+
+            $summary['unallocated'] += max(
+                0,
+                $details['remaining']
+            );
+
+            $summary['over_allocated'] += max(
+                0,
+                -$details['remaining']
+            );
+        }
+
+        foreach (
+            $item['allocations'] ?? array()
+            as $allocation
+        ) {
+
+            if (
+                'estimated' ===
+                ( $allocation['basis'] ?? '' )
+            ) {
+
+                $summary['estimated_allocations'] +=
+                    $allocation['amount_pence'];
+            }
+        }
+    }
+
+    return $summary;
+}
+/**
+ * Render allocation totals for a purchase.
+ */
+function plot31a_render_purchase_allocation_summary(
+    $purchase_id
+) {
+
+    $summary =
+        plot31a_purchase_allocation_summary(
+            $purchase_id
+        );
+
+    $figures = array(
+        'Recorded item costs' =>
+            $summary['known_item_costs'],
+        'Allocated cost' =>
+            $summary['allocated'],
+        'Unallocated recorded cost' =>
+            $summary['unallocated'],
+    );
+
+    ?>
+
+    <div style="display:flex;
+                flex-wrap:wrap;
+                gap:12px;
+                margin:15px 0;">
+
+        <?php foreach (
+            $figures as $label => $amount
+        ) : ?>
+
+            <div style="background:#f6f7f7;
+                        border:1px solid #ccd0d4;
+                        padding:12px;
+                        min-width:155px;">
+
+                <strong>
+
+                    <?php echo esc_html( $label ); ?>
+
+                </strong>
+
+                <p style="font-size:24px;
+                          font-weight:bold;
+                          margin:10px 0;">
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $amount
+                        )
+                    ); ?>
+
+                </p>
+
+            </div>
+
+        <?php endforeach; ?>
+
+    </div>
+
+    <?php if ( $summary['unknown_costs'] > 0 ) : ?>
+
+        <p style="color:#996800;">
+
+            <?php echo esc_html(
+                $summary['unknown_costs']
+            ); ?>
+
+            expense item(s) have unknown costs.
+            Allocation totals are incomplete.
+
+        </p>
+
+    <?php endif; ?>
+
+    <?php if (
+        $summary['estimated_allocations'] > 0
+    ) : ?>
+
+        <p>
+
+            Includes
+
+            <?php echo esc_html(
+                '£' .
+                plot31a_expense_pence_to_amount(
+                    $summary['estimated_allocations']
+                )
+            ); ?>
+
+            in estimated allocations.
+
+        </p>
+
+    <?php endif; ?>
+
+    <?php if ( $summary['over_allocated'] > 0 ) : ?>
+
+        <p style="color:#b32d2e;">
+            One or more expense items are over-allocated
+            and require review.
+        </p>
+
+    <?php endif; ?>
 
     <?php
 }
