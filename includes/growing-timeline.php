@@ -479,7 +479,11 @@ function plot31a_timeline_draw_chart(
     $duration = $last - $first;
 
     $today = current_time( 'Y-m-d' );
-
+    
+    $harvest_markers = plot31a_timeline_get_harvest_markers(
+        $year
+    );
+    
     $rows = array();
     $unplotted = array();
     $months = array();
@@ -502,17 +506,25 @@ function plot31a_timeline_draw_chart(
         );
     }
 
-    foreach ( $assignments as $item ) {
+foreach ( $assignments as $item ) {
 
-        $segments = plot31a_timeline_assignment_segments(
-            $item,
-            $today
-        );
+    $item_harvests =
+        $harvest_markers[ $item['assignment_id'] ]
+        ?? array();
 
-        if ( empty( $segments ) ) {
-            $unplotted[] = $item;
+    $segments = plot31a_timeline_assignment_segments(
+        $item,
+        $today
+    );
+
+    if ( empty( $segments ) ) {
+
+        $unplotted[] = $item;
+
+        if ( empty( $item_harvests ) ) {
             continue;
         }
+    }
 
         $visible = array();
 
@@ -548,19 +560,23 @@ function plot31a_timeline_draw_chart(
             $visible[] = $segment;
         }
 
-        if ( ! empty( $visible ) ) {
+if (
+    ! empty( $visible ) ||
+    ! empty( $item_harvests )
+) {
 
-            $rows[] = array(
-                'item'     => $item,
-                'segments' => $visible,
-            );
-        }
+    $rows[] = array(
+        'item'     => $item,
+        'segments' => $visible,
+        'harvests' => $item_harvests,
+    );
+}
     }
         usort( $rows, function ( $a, $b ) {
         
             $date_comparison = strcmp(
-                $a['item']['start_bounds'][0],
-                $b['item']['start_bounds'][0]
+                $a['item']['start_bounds'][0] ?? '9999-12-31',
+                $b['item']['start_bounds'][0] ?? '9999-12-31'
             );
         
             if ( 0 !== $date_comparison ) {
@@ -604,6 +620,20 @@ function plot31a_timeline_draw_chart(
                          border:1px dashed #999;"></span>
             Striped = approximate dates
         </span>
+        <span>
+
+    <span style="display:inline-block;
+                 width:10px;
+                 height:10px;
+                 background:#ca862e;
+                 border:1px solid #965911;
+                 transform:rotate(45deg);
+                 margin-right:5px;">
+    </span>
+
+    Harvest
+
+</span>
     </div>
 
     <div style="overflow-x:auto;">
@@ -793,9 +823,11 @@ function plot31a_timeline_draw_chart(
 
                         <td>
 
-                            <div style="position:relative;
-                                        height:40px;
-                                        overflow:hidden;">
+                        <div style="position:relative;
+                                    height:<?php echo esc_attr(
+                                        40 + ( count( $row['harvests'] ) * 18 )
+                                    ); ?>px;
+                                    overflow:hidden;">
 
                                 <?php foreach (
                                     $months as $month
@@ -896,9 +928,13 @@ function plot31a_timeline_draw_chart(
                                             ); ?>;">
 
                                     </span>
-
+                            
                                 <?php endforeach; ?>
-
+                            
+                                <?php plot31a_timeline_render_harvest_markers(
+                                    $row['harvests']
+                                ); ?>
+                            
                             </div>
 
                         </td>
@@ -1217,4 +1253,81 @@ function plot31a_timeline_get_harvest_markers( $year ) {
     }
 
     return $markers;
+}
+/**
+ * Draw clickable harvest markers within a timeline row.
+ */
+function plot31a_timeline_render_harvest_markers(
+    $markers
+) {
+
+    foreach ( $markers as $index => $marker ) {
+
+        $top = 40 + ( $index * 18 );
+
+        ?>
+
+        <a href="<?php echo esc_url(
+            get_edit_post_link( $marker['event_id'] )
+        ); ?>"
+
+           title="<?php echo esc_attr(
+               $marker['label']
+           ); ?>"
+
+           aria-label="<?php echo esc_attr(
+               $marker['label']
+           ); ?>"
+
+           style="position:absolute;
+                  z-index:5;
+                  box-sizing:border-box;
+                  top:<?php echo esc_attr( $top ); ?>px;
+
+                  <?php if ( $marker['approximate'] ) : ?>
+
+                      left:<?php echo esc_attr(
+                          $marker['left']
+                      ); ?>%;
+
+                      width:<?php echo esc_attr(
+                          $marker['width']
+                      ); ?>%;
+
+                      height:12px;
+                      border:1px dashed #965911;
+                      border-radius:2px;
+
+                      background:repeating-linear-gradient(
+                          135deg,
+                          #ca862e,
+                          #ca862e 3px,
+                          #f5d8a9 3px,
+                          #f5d8a9 6px
+                      );
+
+                  <?php else : ?>
+
+                      left:clamp(
+                          9px,
+                          <?php echo esc_attr(
+                              $marker['left']
+                          ); ?>%,
+                          calc(100% - 9px)
+                      );
+
+                      width:12px;
+                      height:12px;
+                      background:#ca862e;
+                      border:1px solid #965911;
+                      transform:translateX(-50%) rotate(45deg);
+
+                  <?php endif; ?>
+
+                  cursor:pointer;">
+
+        </a>
+
+        <?php
+    }
 }
