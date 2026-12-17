@@ -459,7 +459,7 @@ function plot31a_render_location_assignment_table( $items ) {
             '_plot31a_event_type',
             true
         ),
-        array( 'sown', 'planted' ),
+        array( 'sown', 'planted', 'transplanted' ),
         true
     )
 ) : ?>
