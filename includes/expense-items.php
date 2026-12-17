@@ -256,7 +256,9 @@ function plot31a_render_expense_items( $post ) {
         </button>
 
     </p>
-
+    <?php plot31a_render_purchase_reconciliation(
+        $post->ID
+    ); ?>
     <template id="plot31a-expense-item-template">
 
         <?php plot31a_render_expense_item_row(
@@ -590,6 +592,255 @@ function plot31a_expense_items_validation_notice() {
             Please check that every item has a
             description and category, and that
             quantities and amounts are valid.
+        </p>
+
+    </div>
+
+    <?php
+}
+/**
+ * Calculate the reconciliation status of a purchase.
+ */
+function plot31a_purchase_reconciliation( $post_id ) {
+
+    $total = get_post_meta(
+        $post_id,
+        '_plot31a_purchase_total_pence',
+        true
+    );
+
+    $purchase_total = '' === $total
+        ? null
+        : (int) $total;
+
+    $items = get_post_meta(
+        $post_id,
+        '_plot31a_purchase_items',
+        true
+    );
+
+    $items = is_array( $items )
+        ? $items
+        : array();
+
+    $items_total = 0;
+    $unknown_costs = 0;
+
+    foreach ( $items as $item ) {
+
+        if (
+            ! isset( $item['total_pence'] ) ||
+            '' === $item['total_pence']
+        ) {
+
+            $unknown_costs++;
+
+        } else {
+
+            $items_total +=
+                (int) $item['total_pence'];
+        }
+    }
+
+    $difference = null;
+
+    if ( null === $purchase_total ) {
+
+        $status = 'unknown_total';
+
+    } elseif ( empty( $items ) ) {
+
+        $status = 'no_items';
+
+    } elseif ( $unknown_costs > 0 ) {
+
+        $status = 'incomplete_items';
+
+    } else {
+
+        $difference =
+            $purchase_total - $items_total;
+
+        if ( 0 === $difference ) {
+
+            $status = 'reconciled';
+
+        } elseif ( $difference > 0 ) {
+
+            $status = 'under_allocated';
+
+        } else {
+
+            $status = 'over_allocated';
+        }
+    }
+
+    return array(
+        'purchase_total' => $purchase_total,
+        'items_total' => $items_total,
+        'item_count' => count( $items ),
+        'unknown_costs' => $unknown_costs,
+        'difference' => $difference,
+        'status' => $status,
+    );
+}
+
+/**
+ * Reconciliation status labels.
+ */
+function plot31a_reconciliation_statuses() {
+
+    return array(
+        'reconciled' => 'Reconciled',
+        'under_allocated' => 'Under-allocated',
+        'over_allocated' => 'Over-allocated',
+        'no_items' => 'No items recorded',
+        'incomplete_items' => 'Incomplete item costs',
+        'unknown_total' => 'Unknown purchase total',
+    );
+}
+/**
+ * Display purchase reconciliation information.
+ */
+function plot31a_render_purchase_reconciliation(
+    $post_id
+) {
+
+    $data = plot31a_purchase_reconciliation(
+        $post_id
+    );
+
+    $statuses = plot31a_reconciliation_statuses();
+
+    $colour = '#646970';
+
+    if ( 'reconciled' === $data['status'] ) {
+
+        $colour = '#267326';
+
+    } elseif (
+        'over_allocated' === $data['status']
+    ) {
+
+        $colour = '#b32d2e';
+
+    } elseif ( in_array(
+        $data['status'],
+        array(
+            'under_allocated',
+            'incomplete_items'
+        ),
+        true
+    ) ) {
+
+        $colour = '#996800';
+    }
+
+    ?>
+
+    <div style="background:#f6f7f7;
+                border:1px solid #ccd0d4;
+                padding:16px;
+                margin:20px 0;">
+
+        <h3>Purchase reconciliation</h3>
+
+        <table class="widefat">
+
+            <tbody>
+
+                <tr>
+                    <th scope="row">
+                        Original purchase total
+                    </th>
+
+                    <td>
+                        <?php echo esc_html(
+                            null === $data['purchase_total']
+                                ? 'Unknown'
+                                : '£' .
+                                    plot31a_expense_pence_to_amount(
+                                        $data['purchase_total']
+                                    )
+                        ); ?>
+                    </td>
+                </tr>
+
+                <tr>
+
+                    <th scope="row">
+                        Recorded expense item total
+                    </th>
+
+                    <td>
+                        <?php echo esc_html(
+                            '£' .
+                            plot31a_expense_pence_to_amount(
+                                $data['items_total']
+                            )
+                        ); ?>
+                    </td>
+
+                </tr>
+
+                <tr>
+
+                    <th scope="row">
+                        Items with unknown costs
+                    </th>
+
+                    <td>
+                        <?php echo esc_html(
+                            $data['unknown_costs']
+                        ); ?>
+                    </td>
+
+                </tr>
+
+                <tr>
+
+                    <th scope="row">Difference</th>
+
+                    <td>
+
+                        <?php echo esc_html(
+                            null === $data['difference']
+                                ? 'Not yet calculable'
+                                : '£' .
+                                    plot31a_expense_pence_to_amount(
+                                        abs( $data['difference'] )
+                                    )
+                        ); ?>
+
+                    </td>
+
+                </tr>
+
+                <tr>
+
+                    <th scope="row">Status</th>
+
+                    <td style="font-weight:bold;
+                               color:<?php echo esc_attr(
+                                   $colour
+                               ); ?>;">
+
+                        <?php echo esc_html(
+                            $statuses[ $data['status'] ]
+                            ?? 'Unknown'
+                        ); ?>
+
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+        <p class="description">
+            Based on the saved purchase and expense items.
+            Update the purchase to recalculate.
         </p>
 
     </div>
