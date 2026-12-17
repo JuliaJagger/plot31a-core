@@ -74,3 +74,379 @@ function plot31a_register_purchases() {
         )
     );
 }
+/**
+ * Convert a pounds amount into integer pence.
+ *
+ * Blank = unknown.
+ * False = invalid.
+ */
+function plot31a_expense_amount_to_pence( $amount ) {
+
+    $amount = trim( $amount );
+
+    if ( '' === $amount ) {
+        return null;
+    }
+
+    if ( ! preg_match(
+        '/^(\d{1,6})(?:\.(\d{1,2}))?$/D',
+        $amount,
+        $parts
+    ) ) {
+        return false;
+    }
+
+    $pounds = (int) $parts[1];
+
+    $pence = isset( $parts[2] )
+        ? (int) str_pad(
+            $parts[2],
+            2,
+            '0',
+            STR_PAD_RIGHT
+          )
+        : 0;
+
+    return ( $pounds * 100 ) + $pence;
+}
+
+/**
+ * Convert stored pence into a pounds amount.
+ */
+function plot31a_expense_pence_to_amount( $pence ) {
+
+    if ( '' === $pence || null === $pence ) {
+        return '';
+    }
+
+    $pence = (int) $pence;
+
+    return intdiv( $pence, 100 ) . '.' .
+        str_pad(
+            (string) ( $pence % 100 ),
+            2,
+            '0',
+            STR_PAD_LEFT
+        );
+}
+
+/**
+ * Register the Purchase Details box.
+ */
+add_action(
+    'add_meta_boxes_plot31a_purchase',
+    'plot31a_add_purchase_details_box'
+);
+
+function plot31a_add_purchase_details_box() {
+
+    add_meta_box(
+        'plot31a_purchase_details',
+        'Purchase Details',
+        'plot31a_render_purchase_details',
+        'plot31a_purchase',
+        'normal',
+        'high'
+    );
+}
+
+/**
+ * Render purchase information.
+ */
+function plot31a_render_purchase_details( $post ) {
+
+    wp_nonce_field(
+        'plot31a_save_purchase',
+        'plot31a_purchase_nonce'
+    );
+
+    $date = get_post_meta(
+        $post->ID,
+        '_plot31a_purchase_date',
+        true
+    );
+
+    $supplier = get_post_meta(
+        $post->ID,
+        '_plot31a_purchase_supplier',
+        true
+    );
+
+    $total = get_post_meta(
+        $post->ID,
+        '_plot31a_purchase_total_pence',
+        true
+    );
+
+    $reference = get_post_meta(
+        $post->ID,
+        '_plot31a_purchase_reference',
+        true
+    );
+
+    ?>
+
+    <table class="form-table">
+
+        <tr>
+
+            <th scope="row">
+
+                <label for="plot31a_purchase_date">
+                    Purchase date
+                </label>
+
+            </th>
+
+            <td>
+
+                <input type="text"
+                       id="plot31a_purchase_date"
+                       name="plot31a_purchase[date]"
+                       placeholder="DD/MM/YYYY"
+                       value="<?php echo esc_attr(
+                           plot31a_event_display_date( $date )
+                       ); ?>">
+
+                <p class="description">
+                    Enter DD/MM/YYYY, MM/YYYY or YYYY.
+                    Leave blank if unknown.
+                </p>
+
+            </td>
+
+        </tr>
+
+        <tr>
+
+            <th scope="row">
+
+                <label for="plot31a_purchase_supplier">
+                    Supplier
+                </label>
+
+            </th>
+
+            <td>
+
+                <input type="text"
+                       id="plot31a_purchase_supplier"
+                       name="plot31a_purchase[supplier]"
+                       class="regular-text"
+                       maxlength="200"
+                       value="<?php echo esc_attr(
+                           $supplier
+                       ); ?>">
+
+            </td>
+
+        </tr>
+
+        <tr>
+
+            <th scope="row">
+
+                <label for="plot31a_purchase_total">
+                    Total amount paid (£)
+                </label>
+
+            </th>
+
+            <td>
+
+                <input type="text"
+                       inputmode="decimal"
+                       id="plot31a_purchase_total"
+                       name="plot31a_purchase[total]"
+                       placeholder="0.00"
+                       value="<?php echo esc_attr(
+                           plot31a_expense_pence_to_amount(
+                               $total
+                           )
+                       ); ?>">
+
+                <p class="description">
+                    Enter the total paid for the purchase.
+                    Use numbers and a decimal point only.
+                    Leave blank if unknown.
+                </p>
+
+            </td>
+
+        </tr>
+
+        <tr>
+
+            <th scope="row">
+
+                <label for="plot31a_purchase_reference">
+                    Receipt / order reference
+                </label>
+
+            </th>
+
+            <td>
+
+                <input type="text"
+                       id="plot31a_purchase_reference"
+                       name="plot31a_purchase[reference]"
+                       class="regular-text"
+                       maxlength="200"
+                       value="<?php echo esc_attr(
+                           $reference
+                       ); ?>">
+
+                <p class="description">
+                    Optional receipt number, invoice number
+                    or order reference.
+                </p>
+
+            </td>
+
+        </tr>
+
+    </table>
+
+    <?php
+}
+/**
+ * Validate and save purchase information.
+ */
+add_action(
+    'save_post_plot31a_purchase',
+    'plot31a_save_purchase_details'
+);
+
+function plot31a_save_purchase_details( $post_id ) {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        ! current_user_can( 'edit_post', $post_id ) ||
+        wp_is_post_revision( $post_id ) ||
+        wp_is_post_autosave( $post_id ) ||
+        ! isset( $_POST['plot31a_purchase_nonce'] ) ||
+        ! is_string( $_POST['plot31a_purchase_nonce'] ) ||
+        ! wp_verify_nonce(
+            sanitize_text_field(
+                wp_unslash(
+                    $_POST['plot31a_purchase_nonce']
+                )
+            ),
+            'plot31a_save_purchase'
+        ) ||
+        ! isset( $_POST['plot31a_purchase'] ) ||
+        ! is_array( $_POST['plot31a_purchase'] )
+    ) {
+        return;
+    }
+
+    $submitted = wp_unslash(
+        $_POST['plot31a_purchase']
+    );
+
+    $values = array();
+
+    foreach ( array(
+        'date',
+        'supplier',
+        'total',
+        'reference'
+    ) as $key ) {
+
+        if (
+            ! isset( $submitted[ $key ] ) ||
+            ! is_string( $submitted[ $key ] )
+        ) {
+            return;
+        }
+
+        $values[ $key ] = sanitize_text_field(
+            $submitted[ $key ]
+        );
+    }
+
+    $date = plot31a_event_date_to_storage(
+        $values['date']
+    );
+
+    $total = plot31a_expense_amount_to_pence(
+        $values['total']
+    );
+
+    if ( false === $date || false === $total ) {
+
+        add_filter(
+            'redirect_post_location',
+            function ( $location ) {
+
+                return add_query_arg(
+                    'plot31a_purchase_error',
+                    '1',
+                    $location
+                );
+            }
+        );
+
+        return;
+    }
+
+    update_post_meta(
+        $post_id,
+        '_plot31a_purchase_date',
+        $date
+    );
+
+    update_post_meta(
+        $post_id,
+        '_plot31a_purchase_supplier',
+        $values['supplier']
+    );
+
+    update_post_meta(
+        $post_id,
+        '_plot31a_purchase_total_pence',
+        null === $total ? '' : $total
+    );
+
+    update_post_meta(
+        $post_id,
+        '_plot31a_purchase_reference',
+        $values['reference']
+    );
+}
+
+/**
+ * Display purchase validation errors.
+ */
+add_action(
+    'admin_notices',
+    'plot31a_purchase_validation_notice'
+);
+
+function plot31a_purchase_validation_notice() {
+
+    $screen = get_current_screen();
+
+    if (
+        ! $screen ||
+        'plot31a_purchase' !== $screen->post_type ||
+        ! isset( $_GET['plot31a_purchase_error'] ) ||
+        '1' !== $_GET['plot31a_purchase_error']
+    ) {
+        return;
+    }
+
+    ?>
+
+    <div class="notice notice-error is-dismissible">
+
+        <p>
+            Purchase details were not saved.
+            Please check the purchase date and
+            total amount paid.
+        </p>
+
+    </div>
+
+    <?php
+}
