@@ -1590,3 +1590,412 @@ function plot31a_render_expense_review_report(
 
     <?php
 }
+/**
+ * Retrieve expense allocations for an individual feature.
+ */
+function plot31a_get_feature_expense_records(
+    $feature_id
+) {
+
+    $feature_id = absint( $feature_id );
+
+    $purchases = plot31a_expense_get_purchase_records();
+
+    $records = array();
+
+    $purposes = plot31a_feature_expense_purposes();
+
+    foreach ( $purchases as $purchase ) {
+
+        $items = get_post_meta(
+            $purchase['purchase_id'],
+            '_plot31a_purchase_items',
+            true
+        );
+
+        if ( ! is_array( $items ) ) {
+            continue;
+        }
+
+        foreach ( $items as $item ) {
+
+            foreach (
+                $item['allocations'] ?? array()
+                as $allocation
+            ) {
+
+                if (
+                    'feature' !==
+                    ( $allocation['type'] ?? '' ) ||
+                    absint(
+                        $allocation['target_id'] ?? 0
+                    ) !== $feature_id
+                ) {
+                    continue;
+                }
+
+                $purpose =
+                    $allocation['purpose']
+                    ?? 'unspecified';
+
+                if ( ! isset( $purposes[ $purpose ] ) ) {
+
+                    $purpose = 'unspecified';
+                }
+
+                $records[] = array(
+
+                    'purchase_id' =>
+                        $purchase['purchase_id'],
+
+                    'purchase_title' =>
+                        $purchase['title'],
+
+                    'date' =>
+                        $purchase['date'],
+
+                    'description' =>
+                        $item['description'],
+
+                    'category' =>
+                        $item['category'],
+
+                    'purpose' =>
+                        $purpose,
+
+                    'purpose_label' =>
+                        $purposes[ $purpose ],
+
+                    'basis' =>
+                        $allocation['basis'] ?? 'known',
+
+                    'amount_pence' =>
+                        (int) $allocation['amount_pence'],
+
+                    'reconciled' =>
+                        'reconciled' ===
+                        $purchase['reconciliation']['status'],
+                );
+            }
+        }
+    }
+
+    return $records;
+}
+/**
+ * Render financial information for a plot feature.
+ */
+function plot31a_render_feature_expenses(
+    $feature_id
+) {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    $records = plot31a_get_feature_expense_records(
+        $feature_id
+    );
+
+    $purposes = plot31a_feature_expense_purposes();
+
+    $categories = plot31a_expense_categories();
+
+    $totals = array_fill_keys(
+        array_keys( $purposes ),
+        0
+    );
+
+    $total = 0;
+    $estimated = 0;
+    $provisional = 0;
+
+    foreach ( $records as $record ) {
+
+        $amount = $record['amount_pence'];
+
+        $total += $amount;
+
+        $totals[ $record['purpose'] ] += $amount;
+
+        if ( 'estimated' === $record['basis'] ) {
+
+            $estimated += $amount;
+        }
+
+        if ( ! $record['reconciled'] ) {
+
+            $provisional += $amount;
+        }
+    }
+
+    ?>
+
+    <h2>Financial overview</h2>
+
+    <p>
+        Expenditure directly allocated to this feature.
+        Unallocated shared supplies are not included.
+    </p>
+
+    <?php if ( empty( $records ) ) : ?>
+
+        <p>No directly allocated expenditure recorded yet.</p>
+
+        <?php return; ?>
+
+    <?php endif; ?>
+
+    <div style="display:flex;
+                flex-wrap:wrap;
+                gap:16px;
+                margin:20px 0;">
+
+        <?php
+
+        $figures = array(
+            'Initial construction' =>
+                $totals['construction'],
+        
+            'Maintenance and repairs' =>
+                $totals['maintenance'],
+        
+            'Other direct expenditure' =>
+                $total -
+                $totals['construction'] -
+                $totals['maintenance'],
+        
+            'Total directly allocated expenditure' =>
+                $total,
+        );
+
+        foreach ( $figures as $label => $amount ) :
+
+            ?>
+
+            <div style="background:#fff;
+                        border:1px solid #ccd0d4;
+                        padding:16px;
+                        min-width:165px;">
+
+                <h3>
+
+                    <?php echo esc_html(
+                        $label
+                    ); ?>
+
+                </h3>
+
+                <p style="font-size:24px;
+                          font-weight:bold;">
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $amount
+                        )
+                    ); ?>
+
+                </p>
+
+            </div>
+
+        <?php endforeach; ?>
+
+    </div>
+
+    <?php if ( $estimated > 0 ) : ?>
+
+        <p>
+            Includes
+
+            <?php echo esc_html(
+                '£' .
+                plot31a_expense_pence_to_amount(
+                    $estimated
+                )
+            ); ?>
+
+            in estimated allocations.
+        </p>
+
+    <?php endif; ?>
+
+    <?php if ( $provisional > 0 ) : ?>
+
+        <p style="color:#996800;">
+
+            <?php echo esc_html(
+                '£' .
+                plot31a_expense_pence_to_amount(
+                    $provisional
+                )
+            ); ?>
+
+            originates from unreconciled purchases
+            and should be treated as provisional.
+
+        </p>
+
+    <?php endif; ?>
+
+    <h3>Expenditure by purpose</h3>
+
+    <table class="widefat striped">
+
+        <thead>
+
+            <tr>
+                <th scope="col">Purpose</th>
+                <th scope="col">Recorded cost</th>
+            </tr>
+
+        </thead>
+
+        <tbody>
+
+            <?php foreach ( $purposes as $key => $label ) : ?>
+
+                <tr>
+
+                    <td>
+                        <?php echo esc_html( $label ); ?>
+                    </td>
+
+                    <td>
+
+                        <?php echo esc_html(
+                            '£' .
+                            plot31a_expense_pence_to_amount(
+                                $totals[ $key ]
+                            )
+                        ); ?>
+
+                    </td>
+
+                </tr>
+
+            <?php endforeach; ?>
+
+        </tbody>
+
+    </table>
+
+    <h3>Direct expense records</h3>
+
+    <div style="overflow-x:auto;">
+
+        <table class="widefat striped">
+
+            <thead>
+
+                <tr>
+                    <th scope="col">Purchase date</th>
+                    <th scope="col">Expense item</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Purpose</th>
+                    <th scope="col">Allocated cost</th>
+                    <th scope="col">Basis</th>
+                    <th scope="col">Purchase</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <?php foreach ( $records as $record ) : ?>
+
+                    <tr>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                plot31a_event_display_date(
+                                    $record['date']
+                                ) ?: 'Unknown'
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $record['description']
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $categories[
+                                    $record['category']
+                                ] ?? 'Unknown'
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $record['purpose_label']
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                '£' .
+                                plot31a_expense_pence_to_amount(
+                                    $record['amount_pence']
+                                )
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                'estimated' === $record['basis']
+                                    ? 'Estimated'
+                                    : 'Known'
+                            ); ?>
+
+                            <?php if (
+                                ! $record['reconciled']
+                            ) : ?>
+
+                                <br>
+                                <small>Provisional</small>
+
+                            <?php endif; ?>
+
+                        </td>
+
+                        <td>
+
+                            <a href="<?php echo esc_url(
+                                get_edit_post_link(
+                                    $record['purchase_id']
+                                )
+                            ); ?>">
+
+                                View purchase
+
+                            </a>
+
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <?php
+}
