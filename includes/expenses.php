@@ -466,6 +466,7 @@ function plot31a_purchase_columns( $columns ) {
         'purchase_date' => 'Purchase date',
         'supplier' => 'Supplier',
         'total_paid' => 'Total paid',
+        'reconciliation' => 'Reconciliation',
         'reference' => 'Reference',
     );
 }
@@ -527,6 +528,19 @@ function plot31a_purchase_column_content(
                 : 'Not recorded'
         );
 
+    } elseif ( 'reconciliation' === $column ) {
+    
+        $data = plot31a_purchase_reconciliation(
+            $post_id
+        );
+    
+        $statuses = plot31a_reconciliation_statuses();
+    
+        echo esc_html(
+            $statuses[ $data['status'] ]
+            ?? 'Unknown'
+        );
+    
     } elseif ( 'reference' === $column ) {
 
         $reference = get_post_meta(
