@@ -469,7 +469,17 @@ function plot31a_render_location_assignment_table( $items ) {
         Record transplanting
 
     </a>
+<br>
 
+<a href="<?php echo esc_url(
+    plot31a_record_clearance_url(
+        $item['assignment_id']
+    )
+); ?>">
+
+    Record clearance
+
+</a>
 <?php endif; ?>
 <?php if ( in_array(
     $item['status'],
