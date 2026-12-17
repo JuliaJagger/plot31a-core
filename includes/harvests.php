@@ -1334,13 +1334,35 @@ foreach ( $records as $index => $record ) {
 
                             <td>
 
-                                <strong>
-                                    <?php echo esc_html(
-                                        get_the_title(
-                                            $record['crop_id']
-                                        )
-                                    ); ?>
-                                </strong>
+<strong>
+
+    <?php if (
+        'plot31a_crop' === get_post_type( $record['crop_id'] ) &&
+        'publish' === get_post_status( $record['crop_id'] )
+    ) : ?>
+
+        <a href="<?php echo esc_url(
+            plot31a_crop_overview_url(
+                $record['crop_id'],
+                $record['season']
+            )
+        ); ?>">
+
+            <?php echo esc_html(
+                get_the_title( $record['crop_id'] )
+            ); ?>
+
+        </a>
+
+    <?php else : ?>
+
+        <?php echo esc_html(
+            get_the_title( $record['crop_id'] )
+        ); ?>
+
+    <?php endif; ?>
+
+</strong>
 
                                 <?php if ( $record['variety_id'] ) : ?>
 
