@@ -2023,6 +2023,65 @@ function plot31a_auto_end_assignment( $event_id ) {
         return;
     }
 
+    /*
+     * Use the shared source completion functionality.
+     */
+    plot31a_end_assignment_for_saved_event(
+        $event_id
+    );
+}
+
+/**
+ * Apply source completion for a validated, saved event.
+ *
+ * Shared by the standard event editor and the
+ * simplified growing workflows.
+ */
+function plot31a_end_assignment_for_saved_event(
+    $event_id
+) {
+
+    if (
+        ! current_user_can( 'manage_options' ) ||
+        'plot31a_event' !== get_post_type( $event_id ) ||
+        'publish' !== get_post_status( $event_id ) ||
+        ! current_user_can( 'edit_post', $event_id )
+    ) {
+        return;
+    }
+
+    $event = plot31a_event_data( $event_id );
+
+    if ( is_wp_error( $event ) ) {
+        return;
+    }
+
+    $user_id = get_current_user_id();
+
+    $notice_key = 'plot31a_auto_end_' .
+        $user_id . '_' . $event_id;
+
+    $source_id = absint(
+        get_post_meta(
+            $event_id,
+            '_plot31a_event_source_assignment_id',
+            true
+        )
+    );
+
+    $scope = get_post_meta(
+        $event_id,
+        '_plot31a_event_source_scope',
+        true
+    );
+
+    if ( ! array_key_exists(
+        $scope,
+        plot31a_assignment_scope_options()
+    ) ) {
+        return;
+    }
+
     $desired_id = 'whole' === $scope
         ? $source_id
         : 0;
