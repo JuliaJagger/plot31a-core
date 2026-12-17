@@ -957,3 +957,297 @@ function plot31a_harvest_get_records() {
         'review' => $review,
     );
 }
+/**
+ * Register the Harvests reporting page.
+ */
+add_action(
+    'admin_menu',
+    'plot31a_register_harvest_report_menu',
+    20
+);
+
+function plot31a_register_harvest_report_menu() {
+
+    add_submenu_page(
+        'plot31a-dashboard',
+        'Harvests',
+        'Harvests',
+        'manage_options',
+        'plot31a-harvests',
+        'plot31a_render_harvest_report'
+    );
+}
+
+/**
+ * Render the Harvests reporting page.
+ */
+function plot31a_render_harvest_report() {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_die( 'Access denied.' );
+    }
+
+    $data = plot31a_harvest_get_records();
+
+    $records = $data['records'];
+    $review = $data['review'];
+
+    $total_grams = 0;
+    $weighed = 0;
+    $crops = array();
+
+    foreach ( $records as $record ) {
+
+        if ( null !== $record['weight_g'] ) {
+
+            $total_grams += $record['weight_g'];
+            $weighed++;
+        }
+
+        if ( $record['crop_id'] ) {
+            $crops[ $record['crop_id'] ] = true;
+        }
+    }
+
+    usort(
+        $records,
+        function ( $a, $b ) {
+            return strcmp( $b['date'], $a['date'] );
+        }
+    );
+
+    $units = plot31a_harvest_units();
+
+    ?>
+
+    <div class="wrap">
+
+        <h1>Plot31a - Harvests</h1>
+
+        <p>
+            Recorded harvests from across the plot.
+            Only actual, validated harvest events
+            are included in these totals.
+        </p>
+
+        <div style="display:flex; flex-wrap:wrap;
+                    gap:16px; margin:20px 0;">
+
+            <div style="background:#fff;
+                        border:1px solid #ddd;
+                        padding:18px; min-width:180px;">
+
+                <h3>Recorded weight</h3>
+
+                <p style="font-size:26px; font-weight:bold;">
+
+                    <?php echo esc_html(
+                        $weighed
+                            ? number_format_i18n(
+                                $total_grams / 1000, 3
+                              ) . ' kg'
+                            : 'Not recorded'
+                    ); ?>
+
+                </p>
+
+                <p>
+                    <?php echo esc_html( $weighed ); ?>
+                    of
+                    <?php echo esc_html( count( $records ) ); ?>
+                    harvests weighed
+                </p>
+
+            </div>
+
+            <div style="background:#fff;
+                        border:1px solid #ddd;
+                        padding:18px; min-width:180px;">
+
+                <h3>Harvest events</h3>
+
+                <p style="font-size:26px; font-weight:bold;">
+                    <?php echo esc_html( count( $records ) ); ?>
+                </p>
+
+            </div>
+
+            <div style="background:#fff;
+                        border:1px solid #ddd;
+                        padding:18px; min-width:180px;">
+
+                <h3>Crops harvested</h3>
+
+                <p style="font-size:26px; font-weight:bold;">
+                    <?php echo esc_html( count( $crops ) ); ?>
+                </p>
+
+            </div>
+
+        </div>
+
+        <h2>Harvest records</h2>
+
+        <?php if ( empty( $records ) ) : ?>
+
+            <p>No validated harvests recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="overflow-x:auto;">
+
+                <table class="widefat striped">
+
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Crop / variety</th>
+                            <th>Season</th>
+                            <th>Location</th>
+                            <th>Weight</th>
+                            <th>Quantity</th>
+                            <th>Record</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <?php foreach ( $records as $record ) : ?>
+
+                        <tr>
+
+                            <td>
+                                <?php echo esc_html(
+                                    plot31a_event_display_date(
+                                        $record['date']
+                                    ) ?: 'Unknown'
+                                ); ?>
+                            </td>
+
+                            <td>
+
+                                <strong>
+                                    <?php echo esc_html(
+                                        get_the_title(
+                                            $record['crop_id']
+                                        )
+                                    ); ?>
+                                </strong>
+
+                                <?php if ( $record['variety_id'] ) : ?>
+
+                                    <br>
+
+                                    <?php echo esc_html(
+                                        get_the_title(
+                                            $record['variety_id']
+                                        )
+                                    ); ?>
+
+                                <?php endif; ?>
+
+                            </td>
+
+                            <td>
+                                <?php echo esc_html(
+                                    $record['season']
+                                ); ?>
+                            </td>
+
+                            <td>
+                                <?php echo esc_html(
+                                    get_the_title(
+                                        $record['location_id']
+                                    )
+                                ); ?>
+                            </td>
+
+                            <td>
+                                <?php echo esc_html(
+                                    null !== $record['weight_g']
+                                        ? number_format_i18n(
+                                            $record['weight_g'] / 1000,
+                                            3
+                                          ) . ' kg'
+                                        : 'Not recorded'
+                                ); ?>
+                            </td>
+
+                            <td>
+                                <?php echo esc_html(
+                                    null !== $record['quantity']
+                                        ? trim(
+                                            $record['quantity'] . ' ' .
+                                            ( $units[ $record['unit'] ] ?? '' )
+                                          )
+                                        : 'Not recorded'
+                                ); ?>
+                            </td>
+
+                            <td>
+                                <a href="<?php echo esc_url(
+                                    get_edit_post_link(
+                                        $record['event_id']
+                                    )
+                                ); ?>">View event</a>
+                            </td>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        <?php endif; ?>
+
+        <?php if ( ! empty( $review ) ) : ?>
+
+            <h2>Harvests requiring review</h2>
+
+            <p>
+                These records have been excluded from
+                the harvest totals until corrected.
+            </p>
+
+            <ul>
+
+                <?php foreach ( $review as $item ) : ?>
+
+                    <li>
+
+                        <a href="<?php echo esc_url(
+                            get_edit_post_link(
+                                $item['event_id']
+                            )
+                        ); ?>">
+
+                            <?php echo esc_html(
+                                get_the_title(
+                                    $item['event_id']
+                                )
+                            ); ?>
+
+                        </a>
+
+                        —
+
+                        <?php echo esc_html(
+                            $item['message']
+                        ); ?>
+
+                    </li>
+
+                <?php endforeach; ?>
+
+            </ul>
+
+        <?php endif; ?>
+
+    </div>
+
+    <?php
+}
