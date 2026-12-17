@@ -166,7 +166,7 @@ function plot31a_render_crop_costs() {
         wp_die( 'Access denied.' );
     }
 
-    $records = plot31a_get_crop_cost_summaries();
+    $records = plot31a_get_crop_performance_summaries();
 
     $filter_data = plot31a_filter_crop_cost_records(
         $records
@@ -182,6 +182,9 @@ function plot31a_render_crop_costs() {
         'total_pence' => 0,
         'estimated_pence' => 0,
         'unreconciled_pence' => 0,
+        'harvest_count' => 0,
+        'weight_g' => 0,
+        'weighed' => 0,
     );
 
     foreach ( $records as $record ) {
@@ -198,6 +201,8 @@ function plot31a_render_crop_costs() {
         'total_pence' => 'Total direct cost',
         'estimated_pence' => 'Estimated portion',
         'unreconciled_pence' => 'Provisional portion',
+        'harvest_count' => 'Harvests',
+        'weight_g' => 'Recorded yield',
     );
 
     ?>
@@ -320,7 +325,7 @@ function plot31a_render_crop_costs() {
         
         <?php if ( empty( $records ) ) : ?>
         
-            <p>No crop expenditure matches the selected filters.</p>
+            <p>No crop expenditure or harvests match the selected filters.</p>
         
             </div>
         
@@ -384,12 +389,12 @@ function plot31a_render_crop_costs() {
 
                                 <td>
 
-                                    <?php echo esc_html(
-                                        '£' .
-                                        plot31a_expense_pence_to_amount(
-                                            $record[ $key ]
-                                        )
-                                    ); ?>
+                                <?php echo esc_html(
+                                    plot31a_crop_performance_value(
+                                        $record,
+                                        $key
+                                    )
+                                ); ?>
 
                                 </td>
 
@@ -414,9 +419,9 @@ function plot31a_render_crop_costs() {
                             <th>
 
                                 <?php echo esc_html(
-                                    '£' .
-                                    plot31a_expense_pence_to_amount(
-                                        $totals[ $key ]
+                                    plot31a_crop_performance_value(
+                                        $totals,
+                                        $key
                                     )
                                 ); ?>
 
@@ -537,4 +542,225 @@ function plot31a_filter_crop_cost_records( $records ) {
         'options' => $options,
         'filters' => $filters,
     );
+}
+/**
+ * Default statistics for crop harvest reporting.
+ */
+function plot31a_crop_yield_defaults() {
+
+    return array(
+        'harvest_count' => 0,
+        'weight_g' => 0,
+        'weighed' => 0,
+        'quantity_recorded' => 0,
+        'quantities' => array(),
+        'quantity_counts' => array(),
+    );
+}
+
+/**
+ * Add a harvest to a crop or location summary.
+ */
+function plot31a_crop_add_harvest(
+    &$summary,
+    $harvest
+) {
+
+    $summary['harvest_count']++;
+
+    if ( null !== $harvest['weight_g'] ) {
+
+        $summary['weight_g'] +=
+            $harvest['weight_g'];
+
+        $summary['weighed']++;
+    }
+
+    if ( null !== $harvest['quantity'] ) {
+
+        $unit = $harvest['unit'];
+
+        if ( ! isset(
+            $summary['quantities'][ $unit ]
+        ) ) {
+
+            $summary['quantities'][ $unit ] = 0;
+
+            $summary['quantity_counts'][ $unit ] = 0;
+        }
+
+        $summary['quantities'][ $unit ] +=
+            $harvest['quantity'];
+
+        $summary['quantity_counts'][ $unit ]++;
+
+        $summary['quantity_recorded']++;
+    }
+}
+
+/**
+ * Combine crop expenditure with validated harvests.
+ */
+function plot31a_get_crop_performance_summaries() {
+
+    $summary = plot31a_get_crop_cost_summaries();
+
+    /**
+     * Prepare existing expenditure records.
+     */
+    foreach ( $summary as $key => $record ) {
+
+        $summary[ $key ] = array_merge(
+            $record,
+            plot31a_crop_yield_defaults(),
+            array(
+                'cost_recorded' => true,
+                'locations' => array(),
+            )
+        );
+    }
+
+    $data = plot31a_harvest_get_records();
+
+    foreach ( $data['records'] as $harvest ) {
+
+        $crop_id = absint(
+            $harvest['crop_id']
+        );
+
+        $season = (string) $harvest['season'];
+
+        $key = $crop_id . ':' . $season;
+
+        /**
+         * Include crops with harvests but no expenditure.
+         */
+        if ( ! isset( $summary[ $key ] ) ) {
+
+            $summary[ $key ] = array_merge(
+
+                array(
+                    'crop_id' => $crop_id,
+                    'season' => $season,
+                    'label' =>
+                        plot31a_allocation_destination_label(
+                            array(
+                                'type' => 'crop_season',
+                                'target_id' => $crop_id,
+                                'season' => $season,
+                            )
+                        ),
+
+                    'seed_pence' => 0,
+                    'other_pence' => 0,
+                    'total_pence' => 0,
+                    'estimated_pence' => 0,
+                    'unreconciled_pence' => 0,
+                    'cost_recorded' => false,
+                    'locations' => array(),
+                ),
+
+                plot31a_crop_yield_defaults()
+            );
+        }
+
+        /**
+         * Add to overall crop productivity.
+         */
+        plot31a_crop_add_harvest(
+            $summary[ $key ],
+            $harvest
+        );
+
+        /**
+         * Preserve productivity by growing location.
+         */
+        $location_id = absint(
+            $harvest['location_id']
+        );
+
+        if ( ! isset(
+            $summary[ $key ]['locations'][ $location_id ]
+        ) ) {
+
+            $summary[ $key ]['locations'][ $location_id ] =
+                array_merge(
+                    plot31a_crop_yield_defaults(),
+                    array(
+                        'location_id' => $location_id,
+                        'location_name' => $location_id
+                            ? get_the_title( $location_id )
+                            : 'Unknown location',
+                    )
+                );
+        }
+
+        plot31a_crop_add_harvest(
+            $summary[ $key ]['locations'][ $location_id ],
+            $harvest
+        );
+    }
+
+    /**
+     * Sort by growing season and crop name.
+     */
+    uasort(
+        $summary,
+        function ( $a, $b ) {
+
+            $comparison =
+                (int) $b['season']
+                <=> (int) $a['season'];
+
+            if ( 0 !== $comparison ) {
+                return $comparison;
+            }
+
+            return strnatcasecmp(
+                $a['label'],
+                $b['label']
+            );
+        }
+    );
+
+    return $summary;
+}
+/**
+ * Format crop performance report values.
+ */
+function plot31a_crop_performance_value(
+    $record,
+    $key
+) {
+
+    if ( 'harvest_count' === $key ) {
+
+        return (string) $record['harvest_count'];
+    }
+
+    if ( 'weight_g' === $key ) {
+
+        if ( empty( $record['weighed'] ) ) {
+
+            return 'Not recorded';
+        }
+
+        return number_format_i18n(
+            $record['weight_g'] / 1000,
+            3
+        ) . ' kg';
+    }
+
+    if (
+        isset( $record['cost_recorded'] ) &&
+        ! $record['cost_recorded']
+    ) {
+
+        return 'Not recorded';
+    }
+
+    return '£' .
+        plot31a_expense_pence_to_amount(
+            $record[ $key ]
+        );
 }
