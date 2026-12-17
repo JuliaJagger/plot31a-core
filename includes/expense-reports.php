@@ -480,6 +480,10 @@ function plot31a_render_expenses_dashboard() {
 
         <?php endif; ?>
 
+        <?php plot31a_render_expense_category_report(
+            $records
+        ); ?>
+        
         <h2>Purchase records</h2>
 
         <?php if ( empty( $records ) ) : ?>
@@ -601,6 +605,290 @@ function plot31a_render_expenses_dashboard() {
             </div>
 
         <?php endif; ?>
+
+    </div>
+
+    <?php
+}
+/**
+ * Aggregate reconciled expense items by category.
+ */
+function plot31a_expense_report_categories(
+    $records
+) {
+
+    $categories = plot31a_expense_categories();
+
+    $summary = array();
+
+    foreach ( $records as $record ) {
+
+        /**
+         * Only include reconciled purchases.
+         */
+        if (
+            'reconciled' !==
+            $record['reconciliation']['status']
+        ) {
+            continue;
+        }
+
+        $items = get_post_meta(
+            $record['purchase_id'],
+            '_plot31a_purchase_items',
+            true
+        );
+
+        if ( ! is_array( $items ) ) {
+            continue;
+        }
+
+        foreach ( $items as $item ) {
+
+            $category = $item['category']
+                ?? 'unknown';
+
+            if ( ! isset( $summary[ $category ] ) ) {
+
+                $summary[ $category ] = array(
+                    'label' =>
+                        $categories[ $category ]
+                        ?? 'Unknown category',
+                    'total_pence' => 0,
+                    'item_count' => 0,
+                );
+            }
+
+            $summary[ $category ]['total_pence'] +=
+                (int) $item['total_pence'];
+
+            $summary[ $category ]['item_count']++;
+        }
+    }
+
+    /**
+     * Sort categories by highest expenditure first.
+     */
+    uasort(
+        $summary,
+        function ( $a, $b ) {
+
+            $comparison =
+                $b['total_pence']
+                <=> $a['total_pence'];
+
+            if ( 0 !== $comparison ) {
+                return $comparison;
+            }
+
+            return strnatcasecmp(
+                $a['label'],
+                $b['label']
+            );
+        }
+    );
+
+    return $summary;
+}
+/**
+ * Render expenditure by category.
+ */
+function plot31a_render_expense_category_report(
+    $records
+) {
+
+    $categories =
+        plot31a_expense_report_categories(
+            $records
+        );
+
+    $total = 0;
+
+    foreach ( $categories as $category ) {
+
+        $total += $category['total_pence'];
+    }
+
+    ?>
+
+    <h2>Expenditure by category</h2>
+
+    <p>
+        Includes reconciled purchases matching
+        the selected reporting filters.
+    </p>
+
+    <?php if ( empty( $categories ) ) : ?>
+
+        <p>No reconciled expense items to report.</p>
+
+        <?php return; ?>
+
+    <?php endif; ?>
+
+    <div style="background:#fff;
+                border:1px solid #ccd0d4;
+                padding:20px;
+                max-width:1100px;">
+
+        <?php foreach (
+            $categories as $category
+        ) :
+
+            $percentage = $total > 0
+                ? 100 *
+                    $category['total_pence'] / $total
+                : 0;
+
+            ?>
+
+            <div style="margin-bottom:18px;">
+
+                <div style="display:flex;
+                            justify-content:space-between;
+                            flex-wrap:wrap;
+                            gap:8px;
+                            margin-bottom:6px;">
+
+                    <strong>
+
+                        <?php echo esc_html(
+                            $category['label']
+                        ); ?>
+
+                    </strong>
+
+                    <span>
+
+                        <?php echo esc_html(
+                            '£' .
+                            plot31a_expense_pence_to_amount(
+                                $category['total_pence']
+                            )
+                        ); ?>
+
+                        <?php if ( $total > 0 ) : ?>
+
+                            (<?php echo esc_html(
+                                number_format_i18n(
+                                    $percentage,
+                                    1
+                                )
+                            ); ?>%)
+
+                        <?php endif; ?>
+
+                    </span>
+
+                </div>
+
+                <div style="background:#edf0e9;
+                            height:16px;
+                            border-radius:3px;
+                            overflow:hidden;">
+
+                    <div style="background:#88ad72;
+                                height:16px;
+                                width:<?php echo esc_attr(
+                                    $percentage
+                                ); ?>%;">
+                    </div>
+
+                </div>
+
+            </div>
+
+        <?php endforeach; ?>
+
+        <p style="font-size:18px;
+                  font-weight:bold;">
+
+            Total:
+
+            <?php echo esc_html(
+                '£' .
+                plot31a_expense_pence_to_amount(
+                    $total
+                )
+            ); ?>
+
+        </p>
+
+    </div>
+
+    <div style="overflow-x:auto;
+                margin-top:20px;">
+
+        <table class="widefat striped">
+
+            <thead>
+
+                <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col">Expense items</th>
+                    <th scope="col">Total expenditure</th>
+                    <th scope="col">Percentage</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                <?php foreach (
+                    $categories as $category
+                ) : ?>
+
+                    <tr>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $category['label']
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $category['item_count']
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                '£' .
+                                plot31a_expense_pence_to_amount(
+                                    $category['total_pence']
+                                )
+                            ); ?>
+
+                        </td>
+
+                        <td>
+
+                            <?php echo esc_html(
+                                $total > 0
+                                    ? number_format_i18n(
+                                        100 *
+                                        $category['total_pence']
+                                        / $total,
+                                        1
+                                      ) . '%'
+                                    : '—'
+                            ); ?>
+
+                        </td>
+
+                    </tr>
+
+                <?php endforeach; ?>
+
+            </tbody>
+
+        </table>
 
     </div>
 
