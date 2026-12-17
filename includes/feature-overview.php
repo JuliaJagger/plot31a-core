@@ -1,4 +1,3 @@
-
 <?php
 /**
  * Plot31a - Individual Feature Overview.
@@ -396,9 +395,9 @@ function plot31a_render_feature_overview() {
 
                 <?php
                 
-                plot31a_render_growing_timeline(
-                    $feature_id
-                );
+                plot31a_render_feature_harvest_summary( $feature_id );
+                
+                plot31a_render_growing_timeline( $feature_id );
                 
                 ?>
                 
