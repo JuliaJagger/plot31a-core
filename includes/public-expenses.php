@@ -71,13 +71,9 @@ function plot31a_public_expense_records() {
  */
 function plot31a_render_public_expenses( $atts = array() ) {
 
-    // Temporary development restriction.
-    if (
-        'staging' !== wp_get_environment_type() ||
-        ! current_user_can( 'manage_options' )
-    ) {
-        return '';
-    }
+if ( ! plot31a_public_display_allowed() ) {
+    return '';
+}
     $atts = shortcode_atts(
         array(
             'crop_page'    => '0',
