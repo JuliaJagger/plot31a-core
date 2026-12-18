@@ -476,6 +476,7 @@ function plot31a_render_public_crops( $atts = array() ) {
                                     'style' =>
                                         'display:block;
                                          width:100%;
+                                         height:auto;
                                          aspect-ratio:4/3;
                                          object-fit:cover;',
                                 )
