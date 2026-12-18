@@ -444,6 +444,7 @@ if ( $map_url ) {
             $feature_id,
             $crop_page_url
         );
+        ?>
 
     </div>
 
