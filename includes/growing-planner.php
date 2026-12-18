@@ -691,7 +691,7 @@ function plot31a_render_annual_growing_planner( $year ) {
         wp_die( 'Access denied.' );
     }
 
-    $locations = plot31a_event_locations();
+    $locations = plot31a_map_get_features();
 
     $year_start = sprintf(
         '%04d-01-01',
@@ -959,7 +959,10 @@ function plot31a_render_annual_growing_planner( $year ) {
                             plot31a_timeline_get_assignments(
                                 $location->ID
                             );
-
+$available = plot31a_event_location_is_available(
+    $location->ID,
+    'planned'
+);
                         $rows = array();
                         $unknown_dates = 0;
 
@@ -1027,7 +1030,13 @@ function plot31a_render_annual_growing_planner( $year ) {
                                 );
                             }
                         }
-
+if (
+    ! $available &&
+    empty( $rows ) &&
+    ! $unknown_dates
+) {
+    continue;
+}
                         ?>
 
                         <tr style="background:#f0f4eb;">
@@ -1055,7 +1064,30 @@ function plot31a_render_annual_growing_planner( $year ) {
                                     </a>
 
                                 </strong>
+<?php if ( ! $available ) : ?>
 
+    <span style="color:#646970;
+                 font-weight:normal;">
+
+        — Historical / unavailable location
+
+    </span>
+
+<?php elseif (
+    ! plot31a_event_location_is_available(
+        $location->ID,
+        'actual'
+    )
+) : ?>
+
+    <span style="color:#646970;
+                 font-weight:normal;">
+
+        — Planned growing location
+
+    </span>
+
+<?php endif; ?>
                                 <?php if (
                                     $unknown_dates
                                 ) : ?>
