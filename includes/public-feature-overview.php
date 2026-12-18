@@ -92,13 +92,20 @@ function plot31a_public_page_url( $page_id ) {
     if (
         ! $page ||
         'page' !== $page->post_type ||
-        ! in_array(
-            $page->post_status,
-            array( 'publish', 'private' ),
-            true
-        )
+        '' !== $page->post_password
     ) {
         return '';
+    }
+
+    if ( 'publish' !== $page->post_status ) {
+
+        if (
+            'private' !== $page->post_status ||
+            'staging' !== wp_get_environment_type() ||
+            ! current_user_can( 'manage_options' )
+        ) {
+            return '';
+        }
     }
 
     return get_permalink( $page_id ) ?: '';
@@ -205,7 +212,7 @@ if ( $map_url ) {
     }
 
     $fields = plot31a_feature_fields();
-    $covers = plot31a_equipment_current_covers();
+    $covers = plot31a_public_current_covers();
 
     // Only explicitly selected fields are displayed.
     $public_fields = array(
@@ -651,4 +658,24 @@ function plot31a_render_public_feature_expenses( $feature_id ) {
     </section>
 
     <?php
+}
+/**
+ * Retrieve covers suitable for public display.
+ */
+function plot31a_public_current_covers() {
+
+    $covers = plot31a_equipment_current_covers();
+
+    foreach ( $covers as $feature_id => $cover ) {
+
+        if (
+            ! plot31a_public_growing_record(
+                $cover->ID
+            )
+        ) {
+            unset( $covers[ $feature_id ] );
+        }
+    }
+
+    return $covers;
 }
