@@ -419,11 +419,13 @@ if ( $map_url ) {
         </div>
 
         <?php
+        plot31a_render_public_harvest_summary(
+            $feature_id
+        );
 
         plot31a_render_public_growing(
             $feature_id
         );
-
         ?>
 
     </div>
