@@ -219,20 +219,29 @@ function plot31a_map_view_legend( $view ) {
         );
     }
 
-    $fields = plot31a_feature_fields();
-    $legend = array();
+$fields = plot31a_feature_fields();
+$colours = plot31a_map_colours();
+$legend = array();
 
-    foreach ( plot31a_map_colours() as $status => $colour ) {
+$display_statuses = array(
+    'unknown',
+    'planned',
+    'under_construction',
+    'ready',
+    'not_applicable',
+);
 
-        $legend[ $status ] = array(
-            'label' =>
-                $fields['construction_status']['options'][$status]
-                ?? $status,
-            'colour' => $colour,
-        );
-    }
+foreach ( $display_statuses as $status ) {
 
-    return $legend;
+    $legend[$status] = array(
+        'label' =>
+            $fields['construction_status']['options'][$status]
+            ?? $status,
+        'colour' => $colours[$status],
+    );
+}
+
+return $legend;
 }
 
 /**
@@ -422,7 +431,10 @@ function plot31a_map_feature_summary(
         ?? 'Unknown';
 
     $summary = array(
-        'status' => $status ?: 'unknown',
+        'status' => plot31a_map_construction_display_status(
+    $id,
+    $status
+),
         'short'  => '',
         'details' =>
             'Construction: ' . $status_label .
@@ -430,7 +442,7 @@ function plot31a_map_feature_summary(
             ' | Current type: ' . $current_label .
             ' | Intended type: ' . $intended_label,
         'type' => $current_type,
-        'repair' => in_array(
+        'repair' => 'growing' !== $view && in_array(
             $condition,
             array(
                 'needs_repair',
@@ -791,7 +803,11 @@ function plot31a_render_map_page() {
     $off_plot = array();
 
     foreach ( $features as $feature ) {
-
+if ( ! plot31a_map_feature_is_visible(
+    $feature->ID
+) ) {
+    continue;
+}
         $summary = plot31a_map_feature_summary(
             $feature,
             $view,
@@ -1013,9 +1029,16 @@ function plot31a_render_map_page() {
 
             <?php endforeach; ?>
 
-            <span style="padding:6px 12px; border:3px solid #c67b20;">
-                Repair or condition issue
-            </span>
+<?php if ( 'growing' !== $view ) : ?>
+
+    <span style="padding:6px 12px;
+                 border:3px solid #c67b20;">
+
+        Repair or condition issue
+
+    </span>
+
+<?php endif; ?>
 <?php if ( 'construction' === $view ) : ?>
 
     <span style="display:inline-flex;
@@ -1128,4 +1151,46 @@ function plot31a_render_map_page() {
     </div>
 
     <?php
+}
+/**
+ * Determine whether a feature should appear on a map.
+ */
+function plot31a_map_feature_is_visible( $feature_id ) {
+
+    $status = get_post_meta(
+        $feature_id,
+        '_plot31a_construction_status',
+        true
+    );
+
+    return ! in_array(
+        $status,
+        array( 'cancelled', 'removed' ),
+        true
+    );
+}
+
+/**
+ * Simplify construction statuses for map display.
+ */
+function plot31a_map_construction_display_status(
+    $feature_id,
+    $status
+) {
+
+    if ( 'built' === $status ) {
+
+        return plot31a_feature_supports_growing(
+            $feature_id,
+            true
+        )
+            ? 'under_construction'
+            : 'ready';
+    }
+
+    if ( 'filled' === $status ) {
+        return 'under_construction';
+    }
+
+    return $status ?: 'unknown';
 }
