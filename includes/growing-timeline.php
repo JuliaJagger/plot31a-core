@@ -1208,9 +1208,17 @@ if (
  * Markers are grouped by source location assignment,
  * not by crop or growing batch.
  */
-function plot31a_timeline_get_harvest_markers( $year ) {
+function plot31a_timeline_get_harvest_markers(
+    $year,
+    $records = null
+) {
 
-    $data = plot31a_harvest_get_records();
+    if ( null === $records ) {
+
+        $data = plot31a_harvest_get_records();
+
+        $records = $data['records'];
+    }
 
     $year_start = sprintf( '%04d-01-01', $year );
     $year_end = sprintf( '%04d-12-31', $year );
@@ -1224,7 +1232,7 @@ function plot31a_timeline_get_harvest_markers( $year ) {
 
     $markers = array();
 
-    foreach ( $data['records'] as $record ) {
+    foreach ( $records as $record ) {
 
         $bounds = plot31a_timeline_date_bounds(
             $record['date']
