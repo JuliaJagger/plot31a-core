@@ -172,7 +172,10 @@ if ( ! $date ) {
 /**
  * Render the public growing timeline.
  */
-function plot31a_render_public_growing( $feature_id ) {
+function plot31a_render_public_growing(
+    $feature_id,
+    $crop_page_url = ''
+) {
 
     // Temporary development restriction.
     if ( 'staging' !== wp_get_environment_type() ||
@@ -489,9 +492,13 @@ function plot31a_render_public_growing( $feature_id ) {
                                 style="padding:12px 8px;
                                        text-align:left;">
 
-                                <?php echo esc_html(
-                                    $item['crop_name']
-                                ); ?>
+                                <?php
+                                plot31a_render_public_crop_link(
+                                    $item['crop_id'],
+                                    $item['crop_name'],
+                                    $crop_page_url
+                                );
+                                ?>
 
                                 <?php if (
                                     $item['variety_name']
@@ -707,7 +714,8 @@ function plot31a_render_public_growing( $feature_id ) {
         <?php
 
         plot31a_render_public_growing_tables(
-            $items
+            $items,
+            $crop_page_url
         );
 
         ?>
@@ -721,7 +729,8 @@ function plot31a_render_public_growing( $feature_id ) {
  * public growing information.
  */
 function plot31a_render_public_growing_tables(
-    $items
+    $items,
+    $crop_page_url = ''
 ) {
 
     $groups = array(
@@ -851,9 +860,13 @@ function plot31a_render_public_growing_tables(
                                         style="padding:12px 8px;
                                                text-align:left;">
 
-                                        <?php echo esc_html(
-                                            $item['crop_name']
-                                        ); ?>
+                                        <?php
+                                        plot31a_render_public_crop_link(
+                                            $item['crop_id'],
+                                            $item['crop_name'],
+                                            $crop_page_url
+                                        );
+                                        ?>
 
                                         <?php if (
                                             $item['variety_name']
@@ -988,7 +1001,10 @@ function plot31a_public_harvest_records( $feature_id ) {
 /**
  * Render the public harvest summary for a feature.
  */
-function plot31a_render_public_harvest_summary( $feature_id ) {
+function plot31a_render_public_harvest_summary(
+    $feature_id,
+    $crop_page_url = ''
+) {
 
     if (
         'staging' !== wp_get_environment_type() ||
@@ -1107,9 +1123,13 @@ function plot31a_render_public_harvest_summary( $feature_id ) {
                             <tr>
 
                                 <td>
-                                    <?php echo esc_html(
-                                        $item['crop_name']
-                                    ); ?>
+                                    <?php
+                                    plot31a_render_public_crop_link(
+                                        $item['crop_id'],
+                                        $item['crop_name'],
+                                        $crop_page_url
+                                    );
+                                    ?>
                                 </td>
 
                                 <td>
@@ -1258,4 +1278,42 @@ function plot31a_render_public_harvest_markers(
 
         <?php
     }
+}
+/**
+ * Render a link to a public crop overview.
+ */
+function plot31a_render_public_crop_link(
+    $crop_id,
+    $label,
+    $crop_page_url = ''
+) {
+
+    if (
+        ! $crop_page_url ||
+        ! plot31a_public_growing_record(
+            $crop_id,
+            'plot31a_crop'
+        )
+    ) {
+
+        echo esc_html( $label );
+
+        return;
+    }
+
+    ?>
+
+    <a href="<?php echo esc_url(
+        add_query_arg(
+            'plot31a_crop_id',
+            absint( $crop_id ),
+            $crop_page_url
+        )
+    ); ?>">
+
+        <?php echo esc_html( $label ); ?>
+
+    </a>
+
+    <?php
 }
