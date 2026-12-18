@@ -120,10 +120,15 @@ function plot31a_render_public_feature( $atts = array() ) {
     }
 $atts = shortcode_atts(
     array(
-        'map_page' => '0',
+        'map_page'  => '0',
+        'crop_page' => '0',
     ),
     $atts,
     'plot31a_feature'
+);
+
+$crop_page_url = plot31a_public_page_url(
+    $atts['crop_page']
 );
 
 $map_url = plot31a_public_page_url(
@@ -431,13 +436,14 @@ if ( $map_url ) {
         );
 
         plot31a_render_public_harvest_summary(
-            $feature_id
+            $feature_id,
+            $crop_page_url
         );
 
         plot31a_render_public_growing(
-            $feature_id
+            $feature_id,
+            $crop_page_url
         );
-        ?>
 
     </div>
 
