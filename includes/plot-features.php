@@ -25,11 +25,13 @@ function plot31a_feature_fields() {
 
     return array(
 
-        'feature_type' => array(
-            'label' => 'Current feature type',
-            'options' => $feature_types,
-            'default' => 'other',
-        ),
+    'feature_type' => array(
+        'label' => 'Current feature type',
+        'options' => array(
+            'not_yet_built' => 'Not yet built',
+        ) + $feature_types,
+        'default' => 'other',
+    ),
 
         'intended_feature_type' => array(
             'label' => 'Intended feature type',
@@ -394,6 +396,10 @@ function plot31a_feature_upgrade_status( $post_id ) {
         true
     );
 
+    if ( 'not_yet_built' === $current ) {
+        return 'not_yet_built';
+    }
+        
     if ( '' === $intended ) {
         return 'not_specified';
     }
@@ -411,6 +417,7 @@ function plot31a_feature_upgrade_status( $post_id ) {
 function plot31a_feature_upgrade_label( $post_id ) {
 
     $labels = array(
+        'not_yet_built'   => 'Not yet built',
         'not_specified'   => 'Not specified',
         'matches'         => 'Matches intended type',
         'upgrade_planned' => 'Upgrade planned',
@@ -421,4 +428,49 @@ function plot31a_feature_upgrade_label( $post_id ) {
     );
 
     return $labels[ $status ] ?? 'Unknown';
+}
+/**
+ * Determine whether a feature supports growing.
+ *
+ * Optionally consider the intended feature type
+ * for locations that have not yet been built.
+ */
+function plot31a_feature_supports_growing(
+    $feature_id,
+    $include_intended = false
+) {
+
+    $type = get_post_meta(
+        $feature_id,
+        '_plot31a_feature_type',
+        true
+    );
+
+    if (
+        $include_intended &&
+        'not_yet_built' === $type
+    ) {
+
+        $type = get_post_meta(
+            $feature_id,
+            '_plot31a_intended_feature_type',
+            true
+        );
+    }
+
+    $growing_types = array(
+        'raised_bed',
+        'ground_bed',
+        'polytunnel',
+        'greenhouse',
+        'container',
+        'home',
+        'other',
+    );
+
+    return in_array(
+        $type,
+        $growing_types,
+        true
+    );
 }
