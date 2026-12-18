@@ -183,7 +183,7 @@ function plot31a_map_view_legend( $view ) {
                 'colour' => '#e8b964',
             ),
             'planned' => array(
-                'label' => 'Planned - not started',
+                'label' => 'Not yet built / planned',
                 'colour' => '#a9c4d6',
             ),
             'not_specified' => array(
@@ -240,29 +240,16 @@ function plot31a_map_view_legend( $view ) {
  */
 function plot31a_map_growing_summary( $feature_id ) {
 
-    $type = get_post_meta(
-        $feature_id,
-        '_plot31a_feature_type',
-        true
-    );
-
-    $growing_types = array(
-        'raised_bed',
-        'ground_bed',
-        'polytunnel',
-        'greenhouse',
-        'container',
-        'home',
-        'other',
-    );
-
     $summary = array(
         'status'  => 'not_applicable',
         'short'   => '',
         'details' => 'Not a growing location',
     );
 
-    if ( ! in_array( $type, $growing_types, true ) ) {
+    if ( ! plot31a_feature_supports_growing(
+        $feature_id,
+        true
+    ) ) {
         return $summary;
     }
 
@@ -456,7 +443,13 @@ function plot31a_map_feature_summary(
 
     if ( 'development' === $view ) {
     
-        if ( 'planned' === $status ) {
+        if ( 'not_yet_built' === $current_type ) {
+    
+            $summary['status'] = 'planned';
+    
+            $summary['short'] = 'Not yet built';
+    
+        } elseif ( 'planned' === $status ) {
     
             $summary['status'] = 'planned';
     
