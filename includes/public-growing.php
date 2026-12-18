@@ -147,9 +147,12 @@ function plot31a_public_growing_end_date( $item ) {
         $item['end_date']
     );
 
-    if ( ! $date ) {
-        return 'Open-ended';
-    }
+if ( ! $date ) {
+
+    return 'completed' === $item['status']
+        ? 'Not recorded'
+        : 'Open-ended';
+}
 
     if (
         ! empty( $item['end_event_id'] ) &&
@@ -634,7 +637,230 @@ function plot31a_render_public_growing( $feature_id ) {
 
         </div>
 
+        <p style="font-size:0.85em;">
+            The growing records below include all
+            recorded seasons.
+        </p>
+
+        <?php
+
+        plot31a_render_public_growing_tables(
+            $items
+        );
+
+        ?>
+
     </section>
 
     <?php
+}
+/**
+ * Render current, planned and historical
+ * public growing information.
+ */
+function plot31a_render_public_growing_tables(
+    $items
+) {
+
+    $groups = array(
+        'active'    => array(),
+        'planned'   => array(),
+        'completed' => array(),
+    );
+
+    $headings = array(
+        'active'    => 'Currently growing',
+        'planned'   => 'Future planting',
+        'completed' => 'Growing history',
+    );
+
+    $empty_messages = array(
+        'active' =>
+            'No current growing records.',
+        'planned' =>
+            'No future planting plans recorded.',
+        'completed' =>
+            'No completed growing records yet.',
+    );
+
+    $units = plot31a_event_units();
+
+    foreach ( $items as $item ) {
+
+        if ( isset( $groups[$item['status']] ) ) {
+
+            $groups[$item['status']][] = $item;
+        }
+    }
+
+    foreach ( $groups as $status => $records ) :
+
+        ?>
+
+        <section style="margin-top:35px;">
+
+            <h3>
+
+                <?php echo esc_html(
+                    $headings[$status]
+                ); ?>
+
+                (<?php echo esc_html(
+                    count( $records )
+                ); ?>)
+
+            </h3>
+
+            <?php if ( empty( $records ) ) : ?>
+
+                <p>
+
+                    <?php echo esc_html(
+                        $empty_messages[$status]
+                    ); ?>
+
+                </p>
+
+            <?php else : ?>
+
+                <div style="overflow-x:auto;">
+
+                    <table style="width:100%;
+                                  min-width:650px;
+                                  border-collapse:collapse;
+                                  font-size:0.9em;">
+
+                        <thead>
+
+                            <tr style="background:#f0f4eb;
+                                       color:#263124;">
+
+                                <th scope="col"
+                                    style="padding:12px 8px;
+                                           text-align:left;">
+                                    Crop / variety
+                                </th>
+
+                                <th scope="col">
+                                    Season
+                                </th>
+
+                                <th scope="col">
+                                    Start date
+                                </th>
+
+                                <th scope="col">
+                                    <?php echo 'completed' === $status
+                                        ? 'End date'
+                                        : 'End / expected clearance'; ?>
+                                </th>
+
+                                <th scope="col">
+                                    Initial quantity
+                                </th>
+
+                            </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                            <?php foreach (
+                                $records as $item
+                            ) :
+
+                                $quantity =
+                                    isset( $item['quantity'] ) &&
+                                    '' !== $item['quantity']
+                                    ? trim(
+                                        $item['quantity'] . ' ' .
+                                        (
+                                            $units[$item['unit']]
+                                            ?? ''
+                                        )
+                                    )
+                                    : 'Not recorded';
+
+                                ?>
+
+                                <tr style="border-bottom:1px solid #ddd;">
+
+                                    <th scope="row"
+                                        style="padding:12px 8px;
+                                               text-align:left;">
+
+                                        <?php echo esc_html(
+                                            $item['crop_name']
+                                        ); ?>
+
+                                        <?php if (
+                                            $item['variety_name']
+                                        ) : ?>
+
+                                            <div style="font-weight:normal;">
+
+                                                <?php echo esc_html(
+                                                    $item['variety_name']
+                                                ); ?>
+
+                                            </div>
+
+                                        <?php endif; ?>
+
+                                    </th>
+
+                                    <td style="padding:8px;">
+
+                                        <?php echo esc_html(
+                                            $item['season']
+                                            ?: 'Not recorded'
+                                        ); ?>
+
+                                    </td>
+
+                                    <td style="padding:8px;">
+
+                                        <?php echo esc_html(
+                                            plot31a_event_display_date(
+                                                $item['start_date']
+                                            ) ?: 'Unknown'
+                                        ); ?>
+
+                                    </td>
+
+                                    <td style="padding:8px;">
+
+                                        <?php echo esc_html(
+                                            plot31a_public_growing_end_date(
+                                                $item
+                                            )
+                                        ); ?>
+
+                                    </td>
+
+                                    <td style="padding:8px;">
+
+                                        <?php echo esc_html(
+                                            $quantity
+                                        ); ?>
+
+                                    </td>
+
+                                </tr>
+
+                            <?php endforeach; ?>
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            <?php endif; ?>
+
+        </section>
+
+        <?php
+
+    endforeach;
 }
