@@ -72,27 +72,10 @@ function plot31a_add_location_growing_box() {
  */
 function plot31a_render_location_growing( $post ) {
 
-    $feature_type = get_post_meta(
-        $post->ID,
-        '_plot31a_feature_type',
-        true
-    );
-
-    $growing_types = array(
-        'raised_bed',
-        'ground_bed',
-        'polytunnel',
-        'greenhouse',
-        'container',
-        'home',
-        'other',
-    );
-
-    if ( ! in_array(
-        $feature_type,
-        $growing_types,
-        true
-    ) ) {
+if ( ! plot31a_feature_supports_growing(
+    $post->ID,
+    true
+) ) {
 
         echo '<p>This feature is not recorded as a growing location.</p>';
 
@@ -118,17 +101,31 @@ printf(
     )
 );
 
-printf(
-    '<a class="button" href="%s">
-        Record planting
-    </a>',
-    esc_url(
-        plot31a_planting_workflow_url(
-            $post->ID,
-            'actual'
+if ( plot31a_event_location_is_available(
+    $post->ID,
+    'actual'
+) ) {
+
+    printf(
+        '<a class="button" href="%s">
+            Record planting
+        </a>',
+        esc_url(
+            plot31a_planting_workflow_url(
+                $post->ID,
+                'actual'
+            )
         )
-    )
-);
+    );
+
+} else {
+
+    echo '<p class="description">
+        This location is available for future planting
+        plans only, until it becomes an existing
+        growing location.
+    </p>';
+}
 
 echo '</div>';
     
