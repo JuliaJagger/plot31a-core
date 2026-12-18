@@ -80,7 +80,8 @@ function plot31a_render_public_expenses( $atts = array() ) {
     }
     $atts = shortcode_atts(
         array(
-            'crop_page' => '0',
+            'crop_page'    => '0',
+            'feature_page' => '0',
         ),
         $atts,
         'plot31a_expenses'
@@ -88,6 +89,10 @@ function plot31a_render_public_expenses( $atts = array() ) {
 
     $crop_page_url = plot31a_public_page_url(
         $atts['crop_page']
+    );
+
+    $feature_page_url = plot31a_public_page_url(
+        $atts['feature_page']
     );
     $records = plot31a_public_expense_records();
 
@@ -314,7 +319,9 @@ function plot31a_render_public_expenses( $atts = array() ) {
         );
 
         plot31a_render_public_expense_destinations(
-            $records
+            $records,
+            $feature_page_url,
+            $crop_page_url
         );
 
         plot31a_render_public_expense_crop_comparison(
@@ -607,6 +614,8 @@ function plot31a_public_expense_destinations(
 
             $groups[$type]['details'][] = array(
                 'label' => $label,
+                'type' => $type,
+                'target_id' => $id,
                 'amount_pence' =>
                     $destination['total_pence'],
             );
@@ -628,7 +637,9 @@ function plot31a_public_expense_destinations(
  * Render the public allocation destination breakdown.
  */
 function plot31a_render_public_expense_destinations(
-    $records
+    $records,
+    $feature_page_url = '',
+    $crop_page_url = ''
 ) {
 
     $groups = plot31a_public_expense_destinations(
@@ -780,9 +791,56 @@ function plot31a_render_public_expense_destinations(
 
                                                 <td style="padding:8px;">
 
-                                                    <?php echo esc_html(
-                                                        $item['label']
-                                                    ); ?>
+                                                    <?php
+
+                                                    $link = '';
+
+                                                    if (
+                                                        'feature' === $item['type'] &&
+                                                        $feature_page_url
+                                                    ) {
+
+                                                        $link = add_query_arg(
+                                                            'plot31a_feature_id',
+                                                            $item['target_id'],
+                                                            $feature_page_url
+                                                        );
+
+                                                    } elseif (
+                                                        'crop_season' === $item['type'] &&
+                                                        $crop_page_url
+                                                    ) {
+
+                                                        $link = add_query_arg(
+                                                            'plot31a_crop_id',
+                                                            $item['target_id'],
+                                                            $crop_page_url
+                                                        );
+                                                    }
+
+                                                    ?>
+
+                                                    <?php if ( $link ) : ?>
+
+                                                        <a href="<?php
+                                                            echo esc_url(
+                                                                $link
+                                                            );
+                                                        ?>">
+
+                                                            <?php echo esc_html(
+                                                                $item['label']
+                                                            ); ?>
+
+                                                        </a>
+
+                                                    <?php else : ?>
+
+                                                        <?php echo esc_html(
+                                                            $item['label']
+                                                        ); ?>
+
+                                                    <?php endif; ?>
 
                                                 </td>
 
