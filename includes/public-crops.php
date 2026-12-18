@@ -502,6 +502,10 @@ function plot31a_render_public_crop_overview(
         plot31a_render_public_crop_harvests(
             $crop_id
         );
+
+        plot31a_render_public_crop_costs(
+            $crop_id
+        );
         ?>
 
     </div>
@@ -1644,6 +1648,329 @@ function plot31a_render_public_crop_harvests( $crop_id ) {
 
                 Recorded weights may not represent
                 the full harvest.
+
+            </p>
+
+        <?php endif; ?>
+
+    </section>
+
+    <?php
+}
+/**
+ * Retrieve public crop cost and performance summaries.
+ */
+function plot31a_public_crop_performance_summaries(
+    $crop_id
+) {
+
+    $crop_id = absint( $crop_id );
+
+    if (
+        ! plot31a_public_growing_record(
+            $crop_id,
+            'plot31a_crop'
+        )
+    ) {
+        return array();
+    }
+
+    $purchases = plot31a_expense_get_purchase_records();
+
+    $public_purchases = array_values(
+        array_filter(
+            $purchases,
+            function ( $purchase ) {
+
+                return (bool) plot31a_public_growing_record(
+                    $purchase['purchase_id'],
+                    'plot31a_purchase'
+                );
+            }
+        )
+    );
+
+    $data = plot31a_harvest_get_records();
+
+    $complete = plot31a_get_crop_performance_summaries(
+        $purchases,
+        $data['records']
+    );
+
+    $public = plot31a_get_crop_performance_summaries(
+        $public_purchases,
+        plot31a_public_crop_harvest_records(
+            $crop_id
+        )
+    );
+
+    $records = array();
+
+    foreach ( $public as $key => $record ) {
+
+        if (
+            absint( $record['crop_id'] ) !== $crop_id
+        ) {
+            continue;
+        }
+
+        $full = $complete[$key] ?? null;
+
+        $record['rate_comparable'] =
+            $full &&
+            $record['cost_recorded'] ===
+                $full['cost_recorded'] &&
+            $record['total_pence'] ===
+                $full['total_pence'] &&
+            $record['harvest_count'] ===
+                $full['harvest_count'];
+
+        $records[] = $record;
+    }
+
+    return $records;
+}
+/**
+ * Display a public crop cost rate where comparable.
+ */
+function plot31a_public_crop_cost_rate(
+    $record,
+    $basis
+) {
+
+    if ( empty( $record['rate_comparable'] ) ) {
+
+        return 'Not available';
+    }
+
+    if ( empty( $record['cost_recorded'] ) ) {
+
+        return 'Not recorded';
+    }
+
+    if (
+        'kg' === $basis &&
+        $record['weighed'] > 0 &&
+        $record['weighed'] < $record['harvest_count']
+    ) {
+
+        return 'Incomplete weight records';
+    }
+
+    if (
+        'unit' === $basis &&
+        $record['quantity_recorded'] > 0 &&
+        $record['quantity_recorded'] <
+            $record['harvest_count']
+    ) {
+
+        return 'Incomplete quantity records';
+    }
+
+    return plot31a_crop_cost_rate_display(
+        $record,
+        $basis
+    );
+}
+/**
+ * Render public crop expenditure by growing season.
+ */
+function plot31a_render_public_crop_costs( $crop_id ) {
+
+    $records =
+        plot31a_public_crop_performance_summaries(
+            $crop_id
+        );
+
+    $columns = array(
+        'season'             => 'Growing season',
+        'seed_pence'         => 'Seeds and plants',
+        'other_pence'        => 'Other direct costs',
+        'total_pence'        => 'Total direct cost',
+        'weight_g'           => 'Recorded weight',
+        'recorded_quantity'  => 'Recorded quantity',
+        'cost_per_kg'        => 'Direct cost/kg',
+        'cost_per_unit'      => 'Direct cost/unit',
+    );
+
+    ?>
+
+    <section class="plot31a-public-crop-costs"
+             style="margin-top:40px;">
+
+        <h2>Growing costs</h2>
+
+        <p>
+            Direct expenditure allocated to this crop
+            by growing season.
+        </p>
+
+        <?php if ( empty( $records ) ) : ?>
+
+            <p>No expenditure or harvests recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="overflow-x:auto;">
+
+                <table style="width:100%;
+                              min-width:1000px;
+                              table-layout:fixed;
+                              border-collapse:collapse;
+                              text-align:left;">
+
+                    <thead>
+
+                        <tr style="border-bottom:1px solid #ddd;">
+
+                            <?php foreach (
+                                $columns as $label
+                            ) : ?>
+
+                                <th scope="col"
+                                    style="text-align:left;
+                                           padding:8px;">
+
+                                    <?php echo esc_html(
+                                        $label
+                                    ); ?>
+
+                                </th>
+
+                            <?php endforeach; ?>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        <?php foreach ( $records as $record ) : ?>
+
+                            <tr style="border-bottom:1px solid #eee;">
+
+                                <?php foreach (
+                                    $columns as $key => $label
+                                ) :
+
+                                    if ( 'season' === $key ) {
+
+                                        $value = $record['season']
+                                            ?: 'Unknown';
+
+                                    } elseif (
+                                        'cost_per_kg' === $key
+                                    ) {
+
+                                        $value =
+                                            plot31a_public_crop_cost_rate(
+                                                $record,
+                                                'kg'
+                                            );
+
+                                    } elseif (
+                                        'cost_per_unit' === $key
+                                    ) {
+
+                                        $value =
+                                            plot31a_public_crop_cost_rate(
+                                                $record,
+                                                'unit'
+                                            );
+
+                                    } else {
+
+                                        $value =
+                                            plot31a_crop_performance_value(
+                                                $record,
+                                                $key
+                                            );
+                                    }
+
+                                    ?>
+
+                                    <td style="padding:8px;
+                                               vertical-align:top;">
+
+                                        <?php echo esc_html(
+                                            $value
+                                        ); ?>
+
+                                        <?php if (
+                                            'total_pence' === $key
+                                        ) : ?>
+
+                                            <?php if (
+                                                $record['estimated_pence'] > 0
+                                            ) : ?>
+
+                                                <div style="font-size:0.75em;">
+
+                                                    Includes estimated:
+
+                                                    <?php echo esc_html(
+                                                        '£' .
+                                                        plot31a_expense_pence_to_amount(
+                                                            $record['estimated_pence']
+                                                        )
+                                                    ); ?>
+
+                                                </div>
+
+                                            <?php endif; ?>
+
+                                            <?php if (
+                                                $record['unreconciled_pence'] > 0
+                                            ) : ?>
+
+                                                <div style="font-size:0.75em;">
+
+                                                    Includes provisional:
+
+                                                    <?php echo esc_html(
+                                                        '£' .
+                                                        plot31a_expense_pence_to_amount(
+                                                            $record['unreconciled_pence']
+                                                        )
+                                                    ); ?>
+
+                                                </div>
+
+                                            <?php endif; ?>
+
+                                        <?php endif; ?>
+
+                                    </td>
+
+                                <?php endforeach; ?>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p style="font-size:0.85em;">
+
+                Direct growing costs exclude shared supplies,
+                bed construction, maintenance and general
+                plot expenditure.
+
+            </p>
+
+            <p style="font-size:0.85em;">
+
+                Estimated and provisional expenditure is already
+                included in the total and may overlap.
+                Cost rates are shown only where expenditure
+                and harvest records are comparable.
+
+                Figures represent recorded expenditure and
+                harvests to date.
 
             </p>
 
