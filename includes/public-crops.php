@@ -1160,16 +1160,40 @@ function plot31a_render_public_crop_activity(
             <div style="overflow-x:auto;">
 
                 <table style="width:100%;
-                              min-width:600px;">
+                              min-width:600px;
+                              table-layout:fixed;
+                              border-collapse:collapse;
+                              text-align:left;">
 
                     <thead>
 
-                        <tr>
-                            <th scope="col">Location</th>
-                            <th scope="col">Variety</th>
-                            <th scope="col">Season</th>
-                            <th scope="col">Start date</th>
-                            <th scope="col">End date</th>
+                        <tr style="border-bottom:1px solid #ddd;">
+
+                            <th scope="col"
+                                style="width:18%; text-align:left;">
+                                Location
+                            </th>
+
+                            <th scope="col"
+                                style="width:24%; text-align:left;">
+                                Variety
+                            </th>
+
+                            <th scope="col"
+                                style="width:12%; text-align:left;">
+                                Season
+                            </th>
+
+                            <th scope="col"
+                                style="width:21%; text-align:left;">
+                                Start date
+                            </th>
+
+                            <th scope="col"
+                                style="width:25%; text-align:left;">
+                                End date
+                            </th>
+
                         </tr>
 
                     </thead>
