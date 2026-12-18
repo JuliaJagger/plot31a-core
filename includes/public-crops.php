@@ -475,9 +475,196 @@ function plot31a_render_public_crop_overview( $crop ) {
 
         </div>
 
+        <?php
+        plot31a_render_public_crop_varieties(
+            $crop_id
+        );
+        ?>
+
     </div>
 
     <?php
 
     return ob_get_clean();
+}
+
+/**
+ * Retrieve published varieties for a public crop.
+ */
+function plot31a_public_get_varieties( $crop_id ) {
+
+    if (
+        ! plot31a_public_growing_record(
+            $crop_id,
+            'plot31a_crop'
+        )
+    ) {
+        return array();
+    }
+
+    $varieties = get_posts( array(
+
+        'post_type'      => 'plot31a_variety',
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+        'orderby'        => 'title',
+        'order'          => 'ASC',
+
+        'meta_query' => array(
+
+            array(
+                'key'     => '_plot31a_variety_crop_id',
+                'value'   => absint( $crop_id ),
+                'compare' => '=',
+                'type'    => 'NUMERIC',
+            ),
+        ),
+    ) );
+
+    return array_values(
+        array_filter(
+            $varieties,
+            function ( $variety ) {
+
+                return (bool) plot31a_public_growing_record(
+                    $variety->ID,
+                    'plot31a_variety'
+                );
+            }
+        )
+    );
+}
+
+/**
+ * Render public crop varieties.
+ */
+function plot31a_render_public_crop_varieties( $crop_id ) {
+
+    $varieties = plot31a_public_get_varieties(
+        $crop_id
+    );
+
+    $fields = plot31a_variety_fields();
+
+    ?>
+
+    <section class="plot31a-public-varieties"
+             style="margin-top:40px;">
+
+        <h2>Varieties in my catalogue</h2>
+
+        <?php if ( empty( $varieties ) ) : ?>
+
+            <p>No specific varieties recorded yet.</p>
+
+        <?php else : ?>
+
+            <?php foreach ( $varieties as $variety ) :
+
+                $id = $variety->ID;
+
+                $variety_type = get_post_meta(
+                    $id,
+                    '_plot31a_variety_variety_type',
+                    true
+                );
+
+                $seed_type = get_post_meta(
+                    $id,
+                    '_plot31a_variety_seed_type',
+                    true
+                );
+
+                $seed_label =
+                    $fields['seed_type']['options'][$seed_type]
+                    ?? '';
+
+                ?>
+
+                <article style="border:1px solid #ddd;
+                                border-radius:10px;
+                                padding:20px;
+                                margin-bottom:16px;">
+
+                    <div style="display:flex;
+                                flex-wrap:wrap;
+                                align-items:flex-start;
+                                gap:20px;">
+
+                        <?php if (
+                            has_post_thumbnail( $id )
+                        ) : ?>
+
+                            <div style="flex:0 1 140px;">
+
+                                <?php echo wp_get_attachment_image(
+                                    get_post_thumbnail_id( $id ),
+                                    'medium',
+                                    false,
+                                    array(
+                                        'style' =>
+                                            'width:100%;
+                                             aspect-ratio:1;
+                                             object-fit:cover;
+                                             border-radius:8px;',
+                                    )
+                                ); ?>
+
+                            </div>
+
+                        <?php endif; ?>
+
+                        <div style="flex:1 1 180px;">
+
+                            <h3 style="margin-top:0;">
+
+                                <?php echo esc_html(
+                                    $variety->post_title
+                                ); ?>
+
+                            </h3>
+
+                            <?php if ( $variety_type ) : ?>
+
+                                <p>
+
+                                    <strong>Variety type:</strong>
+
+                                    <?php echo esc_html(
+                                        $variety_type
+                                    ); ?>
+
+                                </p>
+
+                            <?php endif; ?>
+
+                            <?php if (
+                                $seed_type && $seed_label
+                            ) : ?>
+
+                                <p>
+
+                                    <strong>Seed type:</strong>
+
+                                    <?php echo esc_html(
+                                        $seed_label
+                                    ); ?>
+
+                                </p>
+
+                            <?php endif; ?>
+
+                        </div>
+
+                    </div>
+
+                </article>
+
+            <?php endforeach; ?>
+
+        <?php endif; ?>
+
+    </section>
+
+    <?php
 }
