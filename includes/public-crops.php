@@ -1297,7 +1297,7 @@ function plot31a_render_public_variety_requirements(
 /**
  * Retrieve public growing assignments for a crop.
  */
-function plot31a_public_crop_growing_records( $crop_id ) {
+function plot31a_public_crop_growing_records( $crop_id = 0 ) {
 
     $crop_id = absint( $crop_id );
 
@@ -1329,6 +1329,7 @@ function plot31a_public_crop_growing_records( $crop_id ) {
         ) {
 
             if (
+                $crop_id &&
                 absint( $item['crop_id'] ) !== $crop_id
             ) {
                 continue;
@@ -1558,11 +1559,12 @@ function plot31a_render_public_crop_activity(
 /**
  * Retrieve public harvest records for an individual crop.
  */
-function plot31a_public_crop_harvest_records( $crop_id ) {
+function plot31a_public_crop_harvest_records( $crop_id = 0 ) {
 
     $crop_id = absint( $crop_id );
 
     if (
+        $crop_id &&
         ! plot31a_public_growing_record(
             $crop_id,
             'plot31a_crop'
@@ -1596,7 +1598,10 @@ function plot31a_public_crop_harvest_records( $crop_id ) {
         $assignment_id = $record['assignment_id'];
 
         if (
-            absint( $record['crop_id'] ) !== $crop_id ||
+            (
+                $crop_id &&
+                absint( $record['crop_id'] ) !== $crop_id
+            ) ||
             ! isset( $assignments[$assignment_id] ) ||
             absint( $record['location_id'] ) !==
                 absint( $assignments[$assignment_id] )
@@ -1914,12 +1919,13 @@ function plot31a_render_public_crop_harvests( $crop_id ) {
  * Retrieve public crop cost and performance summaries.
  */
 function plot31a_public_crop_performance_summaries(
-    $crop_id
+    $crop_id = 0
 ) {
 
     $crop_id = absint( $crop_id );
 
     if (
+        $crop_id &&
         ! plot31a_public_growing_record(
             $crop_id,
             'plot31a_crop'
@@ -1962,7 +1968,14 @@ function plot31a_public_crop_performance_summaries(
     foreach ( $public as $key => $record ) {
 
         if (
-            absint( $record['crop_id'] ) !== $crop_id
+            (
+                $crop_id &&
+                absint( $record['crop_id'] ) !== $crop_id
+            ) ||
+            ! plot31a_public_growing_record(
+                $record['crop_id'],
+                'plot31a_crop'
+            )
         ) {
             continue;
         }
