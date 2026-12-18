@@ -21,14 +21,24 @@ function plot31a_register_public_map_shortcode() {
 /**
  * Render the public-facing construction map.
  */
-function plot31a_render_public_map() {
+function plot31a_render_public_map( $atts = array() ) {
 
     // Temporary restriction during development.
     if ( 'staging' !== wp_get_environment_type() ||
          ! current_user_can( 'manage_options' ) ) {
         return '';
     }
+$atts = shortcode_atts(
+    array(
+        'feature_page' => '0',
+    ),
+    $atts,
+    'plot31a_map'
+);
 
+$feature_page_url = plot31a_public_page_url(
+    $atts['feature_page']
+);
     $views = plot31a_map_views();
 
 $view = (
@@ -168,7 +178,26 @@ if ( ! isset( $views[$view] ) ) {
                         : '#65705b';
 
                     ?>
+<?php if (
+    $feature_page_url &&
+    plot31a_public_get_feature( $feature->ID )
+) : ?>
 
+    <a href="<?php echo esc_url(
+        add_query_arg(
+            array(
+                'plot31a_feature_id' => $feature->ID,
+                'plot31a_view'       => $view,
+            ),
+            $feature_page_url
+        )
+    ); ?>"
+       aria-label="<?php echo esc_attr(
+           'View ' . $feature->post_title
+       ); ?>"
+       style="cursor:pointer;">
+
+<?php endif; ?>
                     <g>
 
                         <title>
@@ -218,7 +247,14 @@ if ( ! isset( $views[$view] ) ) {
                         ?>
 
                     </g>
+<?php if (
+    $feature_page_url &&
+    plot31a_public_get_feature( $feature->ID )
+) : ?>
 
+    </a>
+
+<?php endif; ?>
                 <?php endforeach; ?>
 
             </svg>
