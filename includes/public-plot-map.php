@@ -311,7 +311,44 @@ wp_enqueue_script(
                 Repair or condition issue
 
             </span>
+<?php if ( 'construction' === $view ) : ?>
 
+    <span style="display:inline-flex;
+                 align-items:center;
+                 gap:8px;
+                 padding:6px 12px;
+                 border:1px solid #aaa;
+                 border-radius:4px;">
+
+        <span aria-hidden="true"
+              style="display:inline-block;
+                     width:25px;
+                     height:18px;
+                     border:1px solid #65705b;
+                     background-color:#e5eadc;
+                     background-image:
+                         repeating-linear-gradient(
+                             45deg,
+                             transparent 0px,
+                             transparent 3px,
+                             #65705b 3px,
+                             #65705b 4px
+                         ),
+                         repeating-linear-gradient(
+                             -45deg,
+                             transparent 0px,
+                             transparent 3px,
+                             #65705b 3px,
+                             #65705b 4px
+                         );">
+
+        </span>
+
+        Cover fitted
+
+    </span>
+
+<?php endif; ?>
         </div>
 
     </div>
