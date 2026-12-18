@@ -54,23 +54,51 @@ if ( ! isset( $views[$view] ) ) {
 
     $features = plot31a_map_get_features();
     $fields   = plot31a_feature_fields();
-    $covers   = plot31a_equipment_current_covers();
+    $covers   = plot31a_public_current_covers();
     $legend   = plot31a_map_view_legend( $view );
+
+    if ( 'growing' === $view ) {
+
+        unset( $legend['review'] );
+    }
 
     $mapped = array();
 
     foreach ( $features as $feature ) {
-if ( ! plot31a_map_feature_is_visible(
-    $feature->ID
-) ) {
-    continue;
-}
+
+        if (
+            ! plot31a_map_feature_is_visible(
+                $feature->ID
+            ) ||
+            ! plot31a_public_get_feature(
+                $feature->ID
+            )
+        ) {
+            continue;
+        }
+
         $summary = plot31a_map_feature_summary(
             $feature,
-            $view,
+            'growing' === $view
+                ? 'construction'
+                : $view,
             $fields,
             $covers
         );
+
+        if ( 'growing' === $view ) {
+
+            $growing =
+                plot31a_public_map_growing_summary(
+                    $feature->ID
+                );
+
+            $summary['status'] = $growing['status'];
+            $summary['short'] = $growing['short'];
+            $summary['details'] = $growing['details'];
+
+            $summary['repair'] = false;
+        }
 
         if ( 'home' === $summary['type'] ) {
             continue;
@@ -361,4 +389,98 @@ wp_enqueue_script(
     <?php
 
     return ob_get_clean();
+}
+/**
+ * Retrieve growing map information suitable for public display.
+ */
+function plot31a_public_map_growing_summary( $feature_id ) {
+
+    $summary = array(
+        'status'  => 'not_applicable',
+        'short'   => '',
+        'details' => 'Not a growing location',
+    );
+
+    if (
+        ! plot31a_feature_supports_growing(
+            $feature_id,
+            true
+        )
+    ) {
+        return $summary;
+    }
+
+    $active = array();
+    $planned = array();
+
+    $active_crops = array();
+    $planned_crops = array();
+
+    foreach (
+        plot31a_public_growing_items( $feature_id ) as $item
+    ) {
+
+        $crop = $item['crop_name'];
+
+        $label = $crop;
+
+        if ( $item['variety_name'] ) {
+
+            $label .= ' (' .
+                $item['variety_name'] . ')';
+        }
+
+        if ( 'active' === $item['status'] ) {
+
+            $active[] = $label;
+
+            $active_crops[ $item['crop_id'] ] = $crop;
+
+        } elseif ( 'planned' === $item['status'] ) {
+
+            $planned[] = $label;
+
+            $planned_crops[ $item['crop_id'] ] = $crop;
+        }
+    }
+
+    $active = array_unique( $active );
+    $planned = array_unique( $planned );
+
+    $summary['status'] = 'none';
+
+    if ( $active ) {
+
+        $summary['status'] = 'active';
+
+        $summary['short'] =
+            count( $active_crops ) > 1
+                ? count( $active_crops ) . ' crops'
+                : reset( $active_crops );
+
+    } elseif ( $planned ) {
+
+        $summary['status'] = 'planned';
+
+        $summary['short'] =
+            count( $planned_crops ) > 1
+                ? count( $planned_crops ) . ' crops'
+                : reset( $planned_crops );
+    }
+
+    $summary['details'] =
+        'Currently growing: ' .
+        (
+            $active
+                ? implode( ', ', $active )
+                : 'None recorded'
+        ) .
+        ' | Future planting: ' .
+        (
+            $planned
+                ? implode( ', ', $planned )
+                : 'None recorded'
+        );
+
+    return $summary;
 }
