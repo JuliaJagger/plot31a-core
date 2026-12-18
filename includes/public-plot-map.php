@@ -139,7 +139,9 @@ if ( ! isset( $views[$view] ) ) {
 
     ?>
 
-    <div class="plot31a-public-map">
+        <div class="plot31a-public-map"
+         style="max-width:1300px;
+                margin:0 auto;">
 <nav aria-label="Plot map views"
      style="display:flex;
             justify-content:center;
@@ -313,6 +315,7 @@ wp_enqueue_script(
 </h3>
 
         <div style="display:flex;
+                    justify-content:center;
                     flex-wrap:wrap;
                     gap:8px;">
 
