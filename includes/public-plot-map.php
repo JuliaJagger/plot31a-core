@@ -60,7 +60,11 @@ if ( ! isset( $views[$view] ) ) {
     $mapped = array();
 
     foreach ( $features as $feature ) {
-
+if ( ! plot31a_map_feature_is_visible(
+    $feature->ID
+) ) {
+    continue;
+}
         $summary = plot31a_map_feature_summary(
             $feature,
             $view,
@@ -302,7 +306,7 @@ wp_enqueue_script(
                 </span>
 
             <?php endforeach; ?>
-
+    <?php if ( 'growing' !== $view ) : ?>
             <span style="padding:5px 10px;
                          font-size:0.85em;
                          border:3px solid #c67b20;
@@ -311,6 +315,7 @@ wp_enqueue_script(
                 Repair or condition issue
 
             </span>
+    <?php endif; ?>
 <?php if ( 'construction' === $view ) : ?>
 
     <span style="display:inline-flex;
