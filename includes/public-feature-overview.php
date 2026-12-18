@@ -114,7 +114,7 @@ function plot31a_public_page_url( $page_id ) {
 function plot31a_render_public_feature( $atts = array() ) {
 
 if ( ! plot31a_public_display_allowed() ) {
-    return '';
+    return;
 }
 $atts = shortcode_atts(
     array(
