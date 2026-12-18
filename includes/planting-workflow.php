@@ -120,7 +120,7 @@ function plot31a_render_planting_workflow() {
         'order'          => 'ASC',
     ) );
 
-    $locations = plot31a_event_locations();
+    $locations = plot31a_event_locations( 'planned' );
 
     $location_id = isset( $_GET['location_id'] ) &&
         is_string( $_GET['location_id'] )
@@ -394,14 +394,31 @@ function plot31a_render_planting_workflow() {
                                                 $location->ID
                                             );
                                         ?>"
-                                        <?php selected(
-                                            $location_id,
-                                            $location->ID
-                                        ); ?>>
+data-planned-only="<?php echo esc_attr(
+    plot31a_event_location_is_available(
+        $location->ID,
+        'actual'
+    ) ? '0' : '1'
+); ?>"
+<?php selected(
+    $location_id,
+    $location->ID
+); ?>>
 
-                                        <?php echo esc_html(
-                                            $location->post_title
-                                        ); ?>
+<?php echo esc_html(
+    $location->post_title
+); ?>
+
+<?php if (
+    ! plot31a_event_location_is_available(
+        $location->ID,
+        'actual'
+    )
+) : ?>
+
+    (planned only)
+
+<?php endif; ?>
 
                                     </option>
 
@@ -622,7 +639,52 @@ function plot31a_render_planting_workflow() {
         );
 
         refreshVarieties();
+const locationSelect = document.getElementById(
+    'planting_location'
+);
 
+function refreshLocations() {
+
+    if (!locationSelect) {
+        return;
+    }
+
+    const state = form.querySelector(
+        'input[name="planting[state]"]:checked'
+    ).value;
+
+    Array.from(locationSelect.options).forEach(
+        function (option) {
+
+            const available =
+                !option.value ||
+                state === 'planned' ||
+                option.dataset.plannedOnly !== '1';
+
+            option.hidden = !available;
+            option.disabled = !available;
+        }
+    );
+
+    if (
+        locationSelect.selectedOptions[0] &&
+        locationSelect.selectedOptions[0].disabled
+    ) {
+        locationSelect.value = '';
+    }
+}
+
+form.querySelectorAll(
+    'input[name="planting[state]"]'
+).forEach(function (radio) {
+
+    radio.addEventListener(
+        'change',
+        refreshLocations
+    );
+});
+
+refreshLocations();
 form.addEventListener(
     'submit',
     function () {
@@ -742,25 +804,19 @@ function plot31a_save_planting_workflow() {
     /*
      * Validate the growing location.
      */
-    $allowed_locations = array_map(
-        'intval',
-        wp_list_pluck(
-            plot31a_event_locations(),
-            'ID'
-        )
-    );
+if ( ! plot31a_event_location_is_available(
+    $location_id,
+    $data['state']
+) ) {
 
-    if ( ! in_array(
-        $location_id,
-        $allowed_locations,
-        true
-    ) ) {
-        wp_die(
-            'Select a valid growing location.',
-            'Invalid planting',
-            array( 'back_link' => true )
-        );
-    }
+    wp_die(
+        'actual' === $data['state']
+            ? 'Actual planting requires an existing growing location.'
+            : 'Select a valid planned growing location.',
+        'Invalid planting',
+        array( 'back_link' => true )
+    );
+}
 
     /*
      * Validate state and planting method.
@@ -1725,7 +1781,31 @@ function plot31a_complete_planting() {
         $event = $details['event'];
 
         $event_id = $assignment['start_event_id'];
+if ( ! plot31a_event_location_is_available(
+    $event['to_id'],
+    'actual'
+) ) {
 
+    throw new RuntimeException(
+        'This growing location is not yet available. ' .
+        'Update its current feature type before ' .
+        'marking the planting as actual.'
+    );
+}
+
+if (
+    $event['from_id'] &&
+    ! plot31a_event_location_is_available(
+        $event['from_id'],
+        'actual'
+    )
+) {
+
+    throw new RuntimeException(
+        'The original growing location is not ' .
+        'available for actual growing activities.'
+    );
+}
         /*
          * Prepare the revised planting event.
          */
