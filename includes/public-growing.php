@@ -864,3 +864,255 @@ function plot31a_render_public_growing_tables(
 
     endforeach;
 }
+/**
+ * Retrieve harvest records suitable for public display.
+ */
+function plot31a_public_harvest_records( $feature_id ) {
+
+    $feature_id = absint( $feature_id );
+
+    if (
+        ! plot31a_public_get_feature( $feature_id ) ||
+        ! plot31a_feature_supports_growing( $feature_id, true )
+    ) {
+        return array();
+    }
+
+    $assignments = array();
+
+    foreach (
+        plot31a_public_growing_items( $feature_id ) as $item
+    ) {
+
+        $assignments[ $item['assignment_id'] ] = true;
+    }
+
+    if ( empty( $assignments ) ) {
+        return array();
+    }
+
+    $data = plot31a_harvest_get_records();
+
+    $records = array();
+
+    foreach ( $data['records'] as $record ) {
+
+        if (
+            absint( $record['location_id'] ) !== $feature_id ||
+            ! isset( $assignments[ $record['assignment_id'] ] )
+        ) {
+            continue;
+        }
+
+        if (
+            ! plot31a_public_growing_record(
+                $record['event_id'],
+                'plot31a_event'
+            ) ||
+            ! plot31a_public_growing_record(
+                $record['crop_id'],
+                'plot31a_crop'
+            )
+        ) {
+            continue;
+        }
+
+        $records[] = $record;
+    }
+
+    return $records;
+}
+
+/**
+ * Render the public harvest summary for a feature.
+ */
+function plot31a_render_public_harvest_summary( $feature_id ) {
+
+    if (
+        'staging' !== wp_get_environment_type() ||
+        ! current_user_can( 'manage_options' )
+    ) {
+        return;
+    }
+
+    if (
+        ! plot31a_public_get_feature( $feature_id ) ||
+        ! plot31a_feature_supports_growing( $feature_id, true )
+    ) {
+        return;
+    }
+
+    $records = plot31a_public_harvest_records( $feature_id );
+
+    $summary = plot31a_harvest_summarise_by_crop( $records );
+
+    $total_grams = 0;
+    $weighed = 0;
+
+    foreach ( $summary as $item ) {
+
+        $total_grams += $item['weight_g'];
+        $weighed += $item['weighed'];
+    }
+
+    $units = plot31a_harvest_units();
+
+    $cards = array(
+        'Recorded weight' => $weighed
+            ? number_format_i18n(
+                $total_grams / 1000,
+                3
+            ) . ' kg'
+            : 'Not recorded',
+
+        'Harvest events' => count( $records ),
+
+        'Different crops' => count( $summary ),
+    );
+
+    ?>
+
+    <section class="plot31a-public-harvests"
+             style="margin-top:40px;">
+
+        <h2>Harvests from this location</h2>
+
+        <p>All-time recorded harvests.</p>
+
+        <?php if ( empty( $records ) ) : ?>
+
+            <p>No harvests recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="display:grid;
+                        grid-template-columns:
+                            repeat(auto-fit,minmax(160px,1fr));
+                        gap:12px;">
+
+                <?php foreach ( $cards as $label => $value ) : ?>
+
+                    <div style="border:1px solid #ddd;
+                                border-radius:8px;
+                                padding:16px;">
+
+                        <div>
+                            <?php echo esc_html( $label ); ?>
+                        </div>
+
+                        <strong style="font-size:24px;">
+                            <?php echo esc_html( $value ); ?>
+                        </strong>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            </div>
+
+            <p style="font-size:0.9em;">
+
+                <?php echo esc_html(
+                    $weighed . ' of ' .
+                    count( $records ) .
+                    ' harvests weighed.'
+                ); ?>
+
+                Recorded weights may not represent
+                the full harvest.
+
+            </p>
+
+            <h3>Harvests by crop</h3>
+
+            <div style="overflow-x:auto;">
+
+                <table style="width:100%;">
+
+                    <thead>
+                        <tr>
+                            <th scope="col">Crop</th>
+                            <th scope="col">Harvests</th>
+                            <th scope="col">Recorded weight</th>
+                            <th scope="col">Recorded quantity</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        <?php foreach ( $summary as $item ) : ?>
+
+                            <tr>
+
+                                <td>
+                                    <?php echo esc_html(
+                                        $item['crop_name']
+                                    ); ?>
+                                </td>
+
+                                <td>
+                                    <?php echo esc_html(
+                                        $item['harvests']
+                                    ); ?>
+                                </td>
+
+                                <td>
+                                    <?php echo esc_html(
+                                        $item['weighed']
+                                            ? number_format_i18n(
+                                                $item['weight_g'] / 1000,
+                                                3
+                                              ) . ' kg'
+                                            : 'Not recorded'
+                                    ); ?>
+                                </td>
+
+                                <td>
+
+                                    <?php if (
+                                        empty( $item['quantities'] )
+                                    ) : ?>
+
+                                        Not recorded
+
+                                    <?php else : ?>
+
+                                        <?php foreach (
+                                            $item['quantities']
+                                            as $unit => $quantity
+                                        ) : ?>
+
+                                            <div>
+                                                <?php echo esc_html(
+                                                    number_format_i18n(
+                                                        $quantity
+                                                    ) . ' ' .
+                                                    strtolower(
+                                                        $units[ $unit ]
+                                                        ?? $unit
+                                                    )
+                                                ); ?>
+                                            </div>
+
+                                        <?php endforeach; ?>
+
+                                    <?php endif; ?>
+
+                                </td>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        <?php endif; ?>
+
+    </section>
+
+    <?php
+}
