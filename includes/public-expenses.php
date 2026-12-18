@@ -298,9 +298,201 @@ function plot31a_render_public_expenses( $atts = array() ) {
 
         </p>
 
+        <?php
+        plot31a_render_public_expense_categories(
+            $records
+        );
+        ?>
+
     </div>
 
     <?php
 
     return ob_get_clean();
+}
+/**
+ * Render public expenditure by category.
+ */
+function plot31a_render_public_expense_categories(
+    $records
+) {
+
+    $categories = plot31a_expense_report_categories(
+        $records
+    );
+
+    $total = 0;
+
+    foreach ( $categories as $category ) {
+
+        $total += $category['total_pence'];
+    }
+
+    $summary = plot31a_expense_report_totals(
+        $records
+    );
+
+    ?>
+
+    <section class="plot31a-public-expense-categories"
+             style="margin-top:40px;">
+
+        <h2>Where the money goes</h2>
+
+        <?php if (
+            empty( $categories ) || $total <= 0
+        ) : ?>
+
+            <p>No categorised expenditure recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="border:1px solid #ddd;
+                        border-radius:10px;
+                        padding:20px;">
+
+                <div style="display:flex;
+                            justify-content:space-between;
+                            align-items:center;
+                            flex-wrap:wrap;
+                            gap:10px;
+                            margin-bottom:24px;">
+
+                    <span>
+                        Total categorised expenditure
+                    </span>
+
+                    <strong style="font-size:26px;">
+
+                        <?php echo esc_html(
+                            '£' .
+                            plot31a_expense_pence_to_amount(
+                                $total
+                            )
+                        ); ?>
+
+                    </strong>
+
+                </div>
+
+                <?php foreach (
+                    $categories as $category
+                ) :
+
+                    $amount = $category['total_pence'];
+
+                    $percentage =
+                        100 * $amount / $total;
+
+                    $width = max(
+                        0,
+                        min( 100, $percentage )
+                    );
+
+                    ?>
+
+                    <div style="margin-bottom:20px;">
+
+                        <div style="display:flex;
+                                    justify-content:space-between;
+                                    align-items:center;
+                                    flex-wrap:wrap;
+                                    gap:8px;
+                                    margin-bottom:6px;">
+
+                            <span>
+
+                                <?php echo esc_html(
+                                    $category['label']
+                                ); ?>
+
+                            </span>
+
+                            <span>
+
+                                <strong>
+
+                                    <?php echo esc_html(
+                                        '£' .
+                                        plot31a_expense_pence_to_amount(
+                                            $amount
+                                        )
+                                    ); ?>
+
+                                </strong>
+
+                                <small style="margin-left:8px;">
+
+                                    <?php echo esc_html(
+                                        number_format_i18n(
+                                            $percentage,
+                                            1
+                                        ) . '%'
+                                    ); ?>
+
+                                </small>
+
+                            </span>
+
+                        </div>
+
+                        <div aria-hidden="true"
+                             style="height:18px;
+                                    background:#eeeeee;
+                                    border-radius:4px;
+                                    overflow:hidden;">
+
+                            <div style="height:100%;
+                                        background:#88ad72;
+                                        border-radius:4px;
+                                        width:<?php
+                                            echo esc_attr(
+                                                $width
+                                            );
+                                        ?>%;">
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            </div>
+
+            <?php if (
+                $summary['unreconciled_pence'] > 0
+            ) : ?>
+
+                <p style="font-size:0.85em;">
+
+                    A further
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $summary['unreconciled_pence']
+                        )
+                    ); ?>
+
+                    is included in total expenditure but is
+                    awaiting a complete breakdown.
+
+                </p>
+
+            <?php endif; ?>
+
+            <p style="font-size:0.85em;">
+
+                Percentages are calculated using categorised
+                expenditure only.
+
+            </p>
+
+        <?php endif; ?>
+
+    </section>
+
+    <?php
 }
