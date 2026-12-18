@@ -96,7 +96,8 @@ function plot31a_public_growing_items( $feature_id ) {
         }
 
         $variety = plot31a_public_growing_record(
-            $variety_id
+            $variety_id,
+            'plot31a_variety'
         );
 
         if ( $variety_id && ! $variety ) {
