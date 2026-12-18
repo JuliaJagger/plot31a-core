@@ -162,15 +162,268 @@ function plot31a_render_public_crops( $atts = array() ) {
 
     $activity = plot31a_public_crop_activity_index();
 
+    $search =
+        isset( $_GET['plot31a_crop_search'] ) &&
+        is_string( $_GET['plot31a_crop_search'] )
+            ? sanitize_text_field(
+                wp_unslash(
+                    $_GET['plot31a_crop_search']
+                )
+            )
+            : '';
+
+    $group_filter =
+        isset( $_GET['plot31a_crop_group'] ) &&
+        is_string( $_GET['plot31a_crop_group'] )
+            ? sanitize_key(
+                wp_unslash(
+                    $_GET['plot31a_crop_group']
+                )
+            )
+            : '';
+
+    $status_filter =
+        isset( $_GET['plot31a_crop_status'] ) &&
+        is_string( $_GET['plot31a_crop_status'] )
+            ? sanitize_key(
+                wp_unslash(
+                    $_GET['plot31a_crop_status']
+                )
+            )
+            : '';
+
+    $group_options = $fields['group']['options'];
+
+    $group_options[''] = 'All crop groups';
+
+    $status_options = array(
+        ''          => 'All growing statuses',
+        'active'    => 'Currently growing',
+        'planned'   => 'Planting planned',
+        'completed' => 'Previously grown',
+    );
+
+    if (
+        ! isset( $group_options[$group_filter] )
+    ) {
+
+        $group_filter = '';
+    }
+
+    if (
+        ! isset( $status_options[$status_filter] )
+    ) {
+
+        $status_filter = '';
+    }
+
+    $crops = array_values(
+        array_filter(
+            $crops,
+            function ( $crop ) use (
+                $search,
+                $group_filter,
+                $status_filter,
+                $activity
+            ) {
+
+                if (
+                    '' !== $search &&
+                    false === stripos(
+                        $crop->post_title,
+                        $search
+                    )
+                ) {
+                    return false;
+                }
+
+                if ( '' !== $group_filter ) {
+
+                    $group = get_post_meta(
+                        $crop->ID,
+                        '_plot31a_crop_group',
+                        true
+                    );
+
+                    if ( $group !== $group_filter ) {
+                        return false;
+                    }
+                }
+
+                if ( '' !== $status_filter ) {
+
+                    if (
+                        empty(
+                            $activity[$crop->ID][$status_filter]
+                        )
+                    ) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        )
+    );
+
     ob_start();
 
     ?>
 
     <div class="plot31a-public-crops">
 
+        <form method="get"
+              action="<?php echo esc_url(
+                  get_permalink()
+              ); ?>"
+              style="display:flex;
+                     flex-wrap:wrap;
+                     align-items:flex-end;
+                     gap:12px;
+                     margin-bottom:20px;">
+
+            <?php if (
+                isset( $_GET['page_id'] ) &&
+                is_string( $_GET['page_id'] )
+            ) : ?>
+
+                <input type="hidden"
+                       name="page_id"
+                       value="<?php echo esc_attr(
+                           absint( $_GET['page_id'] )
+                       ); ?>">
+
+            <?php endif; ?>
+
+            <div>
+
+                <label for="plot31a_crop_search">
+                    Search crops
+                </label>
+
+                <input type="search"
+                       id="plot31a_crop_search"
+                       name="plot31a_crop_search"
+                       value="<?php echo esc_attr(
+                           $search
+                       ); ?>"
+                       placeholder="Crop name"
+                       style="display:block;
+                              padding:10px;">
+
+            </div>
+
+            <div>
+
+                <label for="plot31a_crop_group">
+                    Crop group
+                </label>
+
+                <select id="plot31a_crop_group"
+                        name="plot31a_crop_group"
+                        style="display:block;
+                               padding:10px;">
+
+                    <?php foreach (
+                        $group_options as $key => $label
+                    ) : ?>
+
+                        <option
+                            value="<?php echo esc_attr(
+                                $key
+                            ); ?>"
+                            <?php selected(
+                                $group_filter,
+                                $key
+                            ); ?>>
+
+                            <?php echo esc_html(
+                                $label
+                            ); ?>
+
+                        </option>
+
+                    <?php endforeach; ?>
+
+                </select>
+
+            </div>
+
+            <div>
+
+                <label for="plot31a_crop_status">
+                    Growing status
+                </label>
+
+                <select id="plot31a_crop_status"
+                        name="plot31a_crop_status"
+                        style="display:block;
+                               padding:10px;">
+
+                    <?php foreach (
+                        $status_options as $key => $label
+                    ) : ?>
+
+                        <option
+                            value="<?php echo esc_attr(
+                                $key
+                            ); ?>"
+                            <?php selected(
+                                $status_filter,
+                                $key
+                            ); ?>>
+
+                            <?php echo esc_html(
+                                $label
+                            ); ?>
+
+                        </option>
+
+                    <?php endforeach; ?>
+
+                </select>
+
+            </div>
+
+            <button type="submit"
+                    style="padding:10px 18px;
+                           background:#526849;
+                           color:#fff;
+                           border:0;
+                           border-radius:5px;
+                           cursor:pointer;">
+
+                Apply filters
+
+            </button>
+
+            <a href="<?php echo esc_url(
+                remove_query_arg(
+                    array(
+                        'plot31a_crop_search',
+                        'plot31a_crop_group',
+                        'plot31a_crop_status',
+                    )
+                )
+            ); ?>">
+
+                Reset filters
+
+            </a>
+
+        </form>
+
+        <p style="font-size:0.85em;">
+
+            <?php echo esc_html(
+                count( $crops )
+            ); ?> crops found.
+
+        </p>
+
         <?php if ( empty( $crops ) ) : ?>
 
-            <p>No crops recorded yet.</p>
+            <p>No crops match the selected filters.</p>
 
         <?php else : ?>
 
