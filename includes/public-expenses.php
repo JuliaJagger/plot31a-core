@@ -302,6 +302,10 @@ function plot31a_render_public_expenses( $atts = array() ) {
         plot31a_render_public_expense_categories(
             $records
         );
+
+        plot31a_render_public_expense_destinations(
+            $records
+        );
         ?>
 
     </div>
@@ -487,6 +491,366 @@ function plot31a_render_public_expense_categories(
 
                 Percentages are calculated using categorised
                 expenditure only.
+
+            </p>
+
+        <?php endif; ?>
+
+    </section>
+
+    <?php
+}
+/**
+ * Retrieve eligible public expense destinations.
+ */
+function plot31a_public_expense_destinations(
+    $records
+) {
+
+    $destinations =
+        plot31a_expense_report_destinations(
+            $records
+        );
+
+    $types = plot31a_expense_allocation_types();
+
+    $groups = array();
+
+    foreach ( $destinations as $destination ) {
+
+        $type = $destination['type'];
+
+        $id = $destination['target_id'];
+
+        if ( ! isset( $types[$type] ) ) {
+            continue;
+        }
+
+        $label = '';
+
+        if ( 'feature' === $type ) {
+
+            $feature = plot31a_public_get_feature( $id );
+
+            if (
+                ! $feature ||
+                ! plot31a_map_feature_is_visible( $id )
+            ) {
+                continue;
+            }
+
+            $label = $feature->post_title;
+
+        } elseif ( 'crop_season' === $type ) {
+
+            $crop = plot31a_public_growing_record(
+                $id,
+                'plot31a_crop'
+            );
+
+            if ( ! $crop ) {
+                continue;
+            }
+
+            $label = $crop->post_title . ' — ' .
+                $destination['season'];
+
+        } elseif ( 'equipment' === $type ) {
+
+            $equipment = plot31a_public_growing_record(
+                $id,
+                'plot31a_equipment'
+            );
+
+            if ( ! $equipment ) {
+                continue;
+            }
+
+            $label = $equipment->post_title;
+        }
+
+        if ( ! isset( $groups[$type] ) ) {
+
+            $groups[$type] = array(
+                'label'              => $types[$type],
+                'total_pence'        => 0,
+                'estimated_pence'    => 0,
+                'unreconciled_pence' => 0,
+                'details'            => array(),
+            );
+        }
+
+        $groups[$type]['total_pence'] +=
+            $destination['total_pence'];
+
+        $groups[$type]['estimated_pence'] +=
+            $destination['estimated_pence'];
+
+        $groups[$type]['unreconciled_pence'] +=
+            $destination['unreconciled_pence'];
+
+        if ( '' !== $label ) {
+
+            $groups[$type]['details'][] = array(
+                'label' => $label,
+                'amount_pence' =>
+                    $destination['total_pence'],
+            );
+        }
+    }
+
+    uasort(
+        $groups,
+        function ( $a, $b ) {
+
+            return $b['total_pence']
+                <=> $a['total_pence'];
+        }
+    );
+
+    return $groups;
+}
+/**
+ * Render the public allocation destination breakdown.
+ */
+function plot31a_render_public_expense_destinations(
+    $records
+) {
+
+    $groups = plot31a_public_expense_destinations(
+        $records
+    );
+
+    $total = 0;
+    $estimated = 0;
+    $provisional = 0;
+
+    foreach ( $groups as $group ) {
+
+        $total += $group['total_pence'];
+
+        $estimated += $group['estimated_pence'];
+
+        $provisional += $group['unreconciled_pence'];
+    }
+
+    ?>
+
+    <section class="plot31a-public-expense-destinations"
+             style="margin-top:40px;">
+
+        <h2>Where expenditure has been allocated</h2>
+
+        <?php if ( empty( $groups ) ) : ?>
+
+            <p>No allocated expenditure recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="border:1px solid #ddd;
+                        border-radius:10px;
+                        padding:20px;">
+
+                <div style="display:flex;
+                            justify-content:space-between;
+                            align-items:center;
+                            flex-wrap:wrap;
+                            gap:10px;
+                            margin-bottom:24px;">
+
+                    <span>
+                        Total allocated expenditure shown
+                    </span>
+
+                    <strong style="font-size:26px;">
+
+                        <?php echo esc_html(
+                            '£' .
+                            plot31a_expense_pence_to_amount(
+                                $total
+                            )
+                        ); ?>
+
+                    </strong>
+
+                </div>
+
+                <?php foreach ( $groups as $group ) :
+
+                    $percentage = $total > 0
+                        ? 100 *
+                            $group['total_pence'] / $total
+                        : 0;
+
+                    ?>
+
+                    <div style="margin-bottom:24px;">
+
+                        <div style="display:flex;
+                                    justify-content:space-between;
+                                    flex-wrap:wrap;
+                                    gap:8px;
+                                    margin-bottom:6px;">
+
+                            <strong>
+
+                                <?php echo esc_html(
+                                    $group['label']
+                                ); ?>
+
+                            </strong>
+
+                            <span>
+
+                                <?php echo esc_html(
+                                    '£' .
+                                    plot31a_expense_pence_to_amount(
+                                        $group['total_pence']
+                                    )
+                                ); ?>
+
+                            </span>
+
+                        </div>
+
+                        <div aria-hidden="true"
+                             style="height:18px;
+                                    background:#eeeeee;
+                                    border-radius:4px;
+                                    overflow:hidden;">
+
+                            <div style="height:100%;
+                                        background:#88ad72;
+                                        width:<?php
+                                            echo esc_attr(
+                                                max(
+                                                    0,
+                                                    min(
+                                                        100,
+                                                        $percentage
+                                                    )
+                                                )
+                                            );
+                                        ?>%;">
+
+                            </div>
+
+                        </div>
+
+                        <?php if (
+                            ! empty( $group['details'] )
+                        ) : ?>
+
+                            <details style="margin-top:8px;">
+
+                                <summary style="cursor:pointer;
+                                                font-size:0.85em;">
+
+                                    View breakdown
+
+                                </summary>
+
+                                <table style="width:100%;
+                                              border-collapse:collapse;
+                                              margin-top:10px;
+                                              font-size:0.9em;">
+
+                                    <tbody>
+
+                                        <?php foreach (
+                                            $group['details']
+                                            as $item
+                                        ) : ?>
+
+                                            <tr style="border-bottom:1px solid #eee;">
+
+                                                <td style="padding:8px;">
+
+                                                    <?php echo esc_html(
+                                                        $item['label']
+                                                    ); ?>
+
+                                                </td>
+
+                                                <td style="padding:8px;
+                                                           text-align:right;">
+
+                                                    <?php echo esc_html(
+                                                        '£' .
+                                                        plot31a_expense_pence_to_amount(
+                                                            $item['amount_pence']
+                                                        )
+                                                    ); ?>
+
+                                                </td>
+
+                                            </tr>
+
+                                        <?php endforeach; ?>
+
+                                    </tbody>
+
+                                </table>
+
+                            </details>
+
+                        <?php endif; ?>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            </div>
+
+            <?php if ( $estimated > 0 ) : ?>
+
+                <p style="font-size:0.85em;">
+
+                    Includes estimated allocations of
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $estimated
+                        )
+                    ); ?>.
+
+                </p>
+
+            <?php endif; ?>
+
+            <?php if ( $provisional > 0 ) : ?>
+
+                <p style="font-size:0.85em;">
+
+                    Includes provisional allocations of
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $provisional
+                        )
+                    ); ?>.
+
+                </p>
+
+            <?php endif; ?>
+
+            <p style="font-size:0.85em;">
+
+                Allocated expenditure is part of overall
+                expenditure, not an additional cost.
+                Estimated and provisional amounts are already
+                included in the total and may overlap.
+
+            </p>
+
+            <p style="font-size:0.85em;">
+
+                The total shown may differ from overall
+                expenditure because some costs have not
+                been allocated or are not included in this
+                public breakdown.
 
             </p>
 
