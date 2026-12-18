@@ -498,6 +498,10 @@ function plot31a_render_public_crop_overview(
             $crop_id,
             $feature_page_url
         );
+
+        plot31a_render_public_crop_harvests(
+            $crop_id
+        );
         ?>
 
     </div>
@@ -1289,6 +1293,361 @@ function plot31a_render_public_crop_activity(
             </div>
 
         <?php endforeach; ?>
+
+    </section>
+
+    <?php
+}
+/**
+ * Retrieve public harvest records for an individual crop.
+ */
+function plot31a_public_crop_harvest_records( $crop_id ) {
+
+    $crop_id = absint( $crop_id );
+
+    if (
+        ! plot31a_public_growing_record(
+            $crop_id,
+            'plot31a_crop'
+        )
+    ) {
+        return array();
+    }
+
+    $assignments = array();
+
+    foreach (
+        plot31a_public_crop_growing_records(
+            $crop_id
+        ) as $item
+    ) {
+
+        $assignments[ $item['assignment_id'] ] =
+            $item['feature_id'];
+    }
+
+    if ( empty( $assignments ) ) {
+        return array();
+    }
+
+    $data = plot31a_harvest_get_records();
+
+    $records = array();
+
+    foreach ( $data['records'] as $record ) {
+
+        $assignment_id = $record['assignment_id'];
+
+        if (
+            absint( $record['crop_id'] ) !== $crop_id ||
+            ! isset( $assignments[$assignment_id] ) ||
+            absint( $record['location_id'] ) !==
+                absint( $assignments[$assignment_id] )
+        ) {
+            continue;
+        }
+
+        if (
+            ! plot31a_public_growing_record(
+                $record['event_id'],
+                'plot31a_event'
+            )
+        ) {
+            continue;
+        }
+
+        $records[] = $record;
+    }
+
+    return $records;
+}
+/**
+ * Render crop harvest statistics by growing season.
+ */
+function plot31a_render_public_crop_harvests( $crop_id ) {
+
+    $records = plot31a_public_crop_harvest_records(
+        $crop_id
+    );
+
+    $seasons = array();
+
+    $total_grams = 0;
+    $total_weighed = 0;
+
+    $units = plot31a_harvest_units();
+
+    foreach ( $records as $record ) {
+
+        $season = $record['season'] ?: 'Unknown';
+
+        if ( ! isset( $seasons[$season] ) ) {
+
+            $seasons[$season] = array(
+                'harvests'   => 0,
+                'weight_g'   => 0,
+                'weighed'    => 0,
+                'quantities' => array(),
+            );
+        }
+
+        $seasons[$season]['harvests']++;
+
+        if ( null !== $record['weight_g'] ) {
+
+            $seasons[$season]['weight_g'] +=
+                $record['weight_g'];
+
+            $seasons[$season]['weighed']++;
+
+            $total_grams += $record['weight_g'];
+
+            $total_weighed++;
+        }
+
+        if ( null !== $record['quantity'] ) {
+
+            $unit = $record['unit'];
+
+            if (
+                ! isset(
+                    $seasons[$season]['quantities'][$unit]
+                )
+            ) {
+
+                $seasons[$season]['quantities'][$unit] = 0;
+            }
+
+            $seasons[$season]['quantities'][$unit] +=
+                $record['quantity'];
+        }
+    }
+
+    krsort( $seasons );
+
+    ?>
+
+    <section class="plot31a-public-crop-harvests"
+             style="margin-top:40px;">
+
+        <h2>Harvests at Plot31a</h2>
+
+        <?php if ( empty( $records ) ) : ?>
+
+            <p>No harvests recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="display:grid;
+                        grid-template-columns:
+                            repeat(auto-fit,minmax(160px,1fr));
+                        gap:12px;
+                        margin-bottom:20px;">
+
+                <div style="border:1px solid #ddd;
+                            border-radius:8px;
+                            padding:16px;">
+
+                    <div>All-time recorded weight</div>
+
+                    <strong style="font-size:26px;">
+
+                        <?php echo esc_html(
+                            $total_weighed
+                                ? number_format_i18n(
+                                    $total_grams / 1000,
+                                    3
+                                ) . ' kg'
+                                : 'Not recorded'
+                        ); ?>
+
+                    </strong>
+
+                </div>
+
+                <div style="border:1px solid #ddd;
+                            border-radius:8px;
+                            padding:16px;">
+
+                    <div>Total harvest events</div>
+
+                    <strong style="font-size:26px;">
+
+                        <?php echo esc_html(
+                            count( $records )
+                        ); ?>
+
+                    </strong>
+
+                </div>
+
+                <div style="border:1px solid #ddd;
+                            border-radius:8px;
+                            padding:16px;">
+
+                    <div>Seasons with harvests</div>
+
+                    <strong style="font-size:26px;">
+
+                        <?php echo esc_html(
+                            count( $seasons ) -
+                            ( isset( $seasons['Unknown'] )
+                                ? 1
+                                : 0 )
+                        ); ?>
+
+                    </strong>
+
+                </div>
+
+            </div>
+
+            <h3>Harvests by growing season</h3>
+
+            <div style="overflow-x:auto;">
+
+                <table style="width:100%;
+                              min-width:650px;
+                              table-layout:fixed;
+                              border-collapse:collapse;
+                              text-align:left;">
+
+                    <thead>
+
+                        <tr style="border-bottom:1px solid #ddd;">
+
+                            <th scope="col"
+                                style="width:15%; text-align:left;">
+                                Season
+                            </th>
+
+                            <th scope="col"
+                                style="width:15%; text-align:left;">
+                                Harvests
+                            </th>
+
+                            <th scope="col"
+                                style="width:25%; text-align:left;">
+                                Recorded weight
+                            </th>
+
+                            <th scope="col"
+                                style="width:25%; text-align:left;">
+                                Recorded quantity
+                            </th>
+
+                            <th scope="col"
+                                style="width:20%; text-align:left;">
+                                Harvests weighed
+                            </th>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        <?php foreach (
+                            $seasons as $season => $item
+                        ) : ?>
+
+                            <tr>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $season
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $item['harvests']
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $item['weighed']
+                                            ? number_format_i18n(
+                                                $item['weight_g'] / 1000,
+                                                3
+                                            ) . ' kg'
+                                            : 'Not recorded'
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php if (
+                                        empty( $item['quantities'] )
+                                    ) : ?>
+
+                                        Not recorded
+
+                                    <?php else : ?>
+
+                                        <?php foreach (
+                                            $item['quantities']
+                                            as $unit => $quantity
+                                        ) : ?>
+
+                                            <div>
+
+                                                <?php echo esc_html(
+                                                    number_format_i18n(
+                                                        $quantity
+                                                    ) . ' ' .
+                                                    strtolower(
+                                                        $units[$unit]
+                                                        ?? $unit
+                                                    )
+                                                ); ?>
+
+                                            </div>
+
+                                        <?php endforeach; ?>
+
+                                    <?php endif; ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $item['weighed'] . ' of ' .
+                                        $item['harvests']
+                                    ); ?>
+
+                                </td>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p style="font-size:0.85em;">
+
+                Harvests are grouped by their associated
+                growing season, not necessarily the
+                calendar year in which they were harvested.
+
+                Recorded weights may not represent
+                the full harvest.
+
+            </p>
+
+        <?php endif; ?>
 
     </section>
 
