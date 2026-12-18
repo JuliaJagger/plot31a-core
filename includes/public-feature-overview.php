@@ -419,6 +419,10 @@ if ( $map_url ) {
         </div>
 
         <?php
+        plot31a_render_public_feature_expenses(
+            $feature_id
+        );
+
         plot31a_render_public_harvest_summary(
             $feature_id
         );
@@ -433,4 +437,218 @@ if ( $map_url ) {
     <?php
 
     return ob_get_clean();
+}
+/**
+ * Render public expenditure information for a feature.
+ */
+function plot31a_render_public_feature_expenses( $feature_id ) {
+
+    // Temporary development restriction.
+    if (
+        'staging' !== wp_get_environment_type() ||
+        ! current_user_can( 'manage_options' )
+    ) {
+        return;
+    }
+
+    if ( ! plot31a_public_get_feature( $feature_id ) ) {
+        return;
+    }
+
+    $records = plot31a_get_feature_expense_records(
+        $feature_id
+    );
+
+    $purposes = plot31a_feature_expense_purposes();
+
+    $totals = array();
+
+    $total = 0;
+    $estimated = 0;
+    $provisional = 0;
+    $record_count = 0;
+
+    foreach ( $records as $record ) {
+
+        // Do not include unpublished or protected purchases.
+        if (
+            ! plot31a_public_growing_record(
+                $record['purchase_id'],
+                'plot31a_purchase'
+            )
+        ) {
+            continue;
+        }
+
+        $purpose = $record['purpose'];
+        $amount = $record['amount_pence'];
+
+        if ( ! isset( $totals[ $purpose ] ) ) {
+
+            $totals[ $purpose ] = 0;
+        }
+
+        $totals[ $purpose ] += $amount;
+
+        $total += $amount;
+
+        $record_count++;
+
+        if ( 'estimated' === $record['basis'] ) {
+
+            $estimated += $amount;
+        }
+
+        if ( ! $record['reconciled'] ) {
+
+            $provisional += $amount;
+        }
+    }
+
+    ?>
+
+    <section class="plot31a-public-feature-expenses"
+             style="margin-top:40px;">
+
+        <h2>Expenditure</h2>
+
+        <p>
+            All-time expenditure directly allocated
+            to this feature.
+        </p>
+
+        <?php if ( ! $record_count ) : ?>
+
+            <p>No directly allocated expenditure recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="display:grid;
+                        grid-template-columns:
+                            repeat(auto-fit,minmax(160px,1fr));
+                        gap:12px;">
+
+                <?php foreach (
+                    $purposes as $key => $label
+                ) : ?>
+
+                    <?php if (
+                        ! array_key_exists( $key, $totals )
+                    ) {
+                        continue;
+                    } ?>
+
+                    <div style="border:1px solid #ddd;
+                                border-radius:8px;
+                                padding:16px;">
+
+                        <div>
+
+                            <?php echo esc_html(
+                                $label
+                            ); ?>
+
+                        </div>
+
+                        <strong style="font-size:24px;">
+
+                            <?php echo esc_html(
+                                '£' .
+                                plot31a_expense_pence_to_amount(
+                                    $totals[ $key ]
+                                )
+                            ); ?>
+
+                        </strong>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            </div>
+
+            <div style="border:1px solid #88ad72;
+                        background:#f3f7ef;
+                        color:#263124;
+                        border-radius:8px;
+                        padding:20px;
+                        margin-top:12px;">
+
+                <div>
+                    Total directly allocated expenditure
+                </div>
+
+                <strong style="font-size:28px;">
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $total
+                        )
+                    ); ?>
+
+                </strong>
+
+            </div>
+
+            <?php if ( $estimated > 0 ) : ?>
+
+                <p style="font-size:0.85em;">
+
+                    Includes
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $estimated
+                        )
+                    ); ?>
+
+                    in estimated allocations.
+
+                </p>
+
+            <?php endif; ?>
+
+            <?php if ( $provisional > 0 ) : ?>
+
+                <p style="font-size:0.85em;">
+
+                    Includes
+
+                    <?php echo esc_html(
+                        '£' .
+                        plot31a_expense_pence_to_amount(
+                            $provisional
+                        )
+                    ); ?>
+
+                    in provisional expenditure.
+
+                </p>
+
+            <?php endif; ?>
+
+            <?php if (
+                $estimated > 0 || $provisional > 0
+            ) : ?>
+
+                <p style="font-size:0.85em;">
+                    Estimated and provisional amounts are
+                    already included in the total and may overlap.
+                </p>
+
+            <?php endif; ?>
+
+            <p style="font-size:0.85em;">
+                Shared supplies and general plot expenditure
+                not directly allocated to this feature
+                are excluded.
+            </p>
+
+        <?php endif; ?>
+
+    </section>
+
+    <?php
 }
