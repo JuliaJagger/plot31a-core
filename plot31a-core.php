@@ -10,6 +10,48 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+/**
+ * Control access to public Plot31a displays.
+ */
+function plot31a_public_display_allowed() {
+
+    $environment = wp_get_environment_type();
+
+    $host = wp_parse_url(
+        home_url(),
+        PHP_URL_HOST
+    );
+
+    if (
+        'staging' === $environment &&
+        'staging.plot31a.co.uk' === $host
+    ) {
+        return current_user_can( 'manage_options' );
+    }
+
+    if (
+        'production' !== $environment ||
+        ! in_array(
+            $host,
+            array(
+                'plot31a.co.uk',
+                'www.plot31a.co.uk'
+            ),
+            true
+        )
+    ) {
+        return false;
+    }
+
+    if ( current_user_can( 'manage_options' ) ) {
+        return true;
+    }
+
+    return defined( 'PLOT31A_PUBLIC_ENABLED' ) &&
+           true === PLOT31A_PUBLIC_ENABLED;
+}
+
 require_once __DIR__ . '/includes/setup.php';
 require_once __DIR__ . '/includes/plot-features.php';
 require_once __DIR__ . '/includes/plot-map.php';
