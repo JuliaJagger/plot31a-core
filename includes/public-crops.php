@@ -662,6 +662,10 @@ function plot31a_render_public_crop_varieties( $crop_id ) {
                     plot31a_render_public_variety_calendar(
                         $id
                     );
+
+                    plot31a_render_public_variety_requirements(
+                        $id
+                    );
                     ?>
 
                 </article>
@@ -858,6 +862,151 @@ function plot31a_render_public_variety_calendar( $variety_id ) {
                 These are not actual planting or harvest records.
 
             </p>
+
+        <?php endif; ?>
+
+    </details>
+
+    <?php
+}
+/**
+ * Render publicly available variety growing requirements.
+ */
+function plot31a_render_public_variety_requirements(
+    $variety_id
+) {
+
+    if (
+        ! plot31a_public_growing_record(
+            $variety_id,
+            'plot31a_variety'
+        )
+    ) {
+        return;
+    }
+
+    $prefix = '_plot31a_variety_requirement_';
+
+    $requirements = array();
+
+    foreach (
+        plot31a_variety_requirement_ranges()
+        as $key => $field
+    ) {
+
+        $min = get_post_meta(
+            $variety_id,
+            $prefix . $key . '_min',
+            true
+        );
+
+        $max = get_post_meta(
+            $variety_id,
+            $prefix . $key . '_max',
+            true
+        );
+
+        if ( '' === $min && '' === $max ) {
+            continue;
+        }
+
+        if ( '' !== $min && '' !== $max ) {
+
+            $value = (float) $min === (float) $max
+                ? $min
+                : $min . ' – ' . $max;
+
+        } elseif ( '' !== $min ) {
+
+            $value = $min;
+
+        } else {
+
+            $value = 'Up to ' . $max;
+        }
+
+        $requirements[] = array(
+            'label' => $field['label'],
+            'value' => $value,
+        );
+    }
+
+    foreach (
+        plot31a_variety_requirement_options()
+        as $key => $field
+    ) {
+
+        $value = get_post_meta(
+            $variety_id,
+            $prefix . $key,
+            true
+        );
+
+        if (
+            '' === $value ||
+            ! isset( $field['options'][$value] )
+        ) {
+            continue;
+        }
+
+        $requirements[] = array(
+            'label' => $field['label'],
+            'value' => $field['options'][$value],
+        );
+    }
+
+    ?>
+
+    <details style="margin-top:15px;">
+
+        <summary style="cursor:pointer;
+                        font-weight:bold;">
+
+            Growing requirements
+
+        </summary>
+
+        <?php if ( empty( $requirements ) ) : ?>
+
+            <p>No growing requirements recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="display:grid;
+                        grid-template-columns:
+                            repeat(auto-fit,minmax(150px,1fr));
+                        gap:12px;
+                        margin-top:15px;">
+
+                <?php foreach (
+                    $requirements as $requirement
+                ) : ?>
+
+                    <div style="border:1px solid #ddd;
+                                border-radius:8px;
+                                padding:14px;">
+
+                        <div style="font-size:0.85em;">
+
+                            <?php echo esc_html(
+                                $requirement['label']
+                            ); ?>
+
+                        </div>
+
+                        <strong style="font-size:1.1em;">
+
+                            <?php echo esc_html(
+                                $requirement['value']
+                            ); ?>
+
+                        </strong>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            </div>
 
         <?php endif; ?>
 
