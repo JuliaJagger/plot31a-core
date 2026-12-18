@@ -81,7 +81,12 @@ function plot31a_transplant_sources() {
         ) ) {
             continue;
         }
-
+if ( ! plot31a_event_location_is_available(
+    $details['location_id'],
+    'planned'
+) ) {
+    continue;
+}
         $details['assignment_id'] =
             $assignment->ID;
 
@@ -102,7 +107,7 @@ function plot31a_render_transplant_workflow() {
 
     $sources = plot31a_transplant_sources();
 
-    $locations = plot31a_event_locations();
+    $locations = plot31a_event_locations( 'planned' );
 
     $source_id = isset( $_GET['source_assignment'] ) &&
         is_string( $_GET['source_assignment'] )
@@ -238,6 +243,12 @@ function plot31a_render_transplant_workflow() {
                                                 $source['location_id']
                                             );
                                         ?>"
+                                        data-actual-available="<?php echo esc_attr(
+    plot31a_event_location_is_available(
+        $source['location_id'],
+        'actual'
+    ) ? '1' : '0'
+); ?>"
                                         <?php selected(
                                             $source_id,
                                             $source['assignment_id']
@@ -298,15 +309,32 @@ function plot31a_render_transplant_workflow() {
                                     $locations as $location
                                 ) : ?>
 
-                                    <option value="<?php
-                                        echo esc_attr(
-                                            $location->ID
-                                        );
-                                    ?>">
+<option value="<?php
+    echo esc_attr(
+        $location->ID
+    );
+?>"
+data-planned-only="<?php echo esc_attr(
+    plot31a_event_location_is_available(
+        $location->ID,
+        'actual'
+    ) ? '0' : '1'
+); ?>">
 
-                                        <?php echo esc_html(
-                                            $location->post_title
-                                        ); ?>
+<?php echo esc_html(
+    $location->post_title
+); ?>
+
+<?php if (
+    ! plot31a_event_location_is_available(
+        $location->ID,
+        'actual'
+    )
+) : ?>
+
+    (planned only)
+
+<?php endif; ?>
 
                                     </option>
 
@@ -566,9 +594,19 @@ function plot31a_render_transplant_workflow() {
             Array.from(destination.options).forEach(
                 function (option) {
 
-                    const available =
-                        !option.value ||
-                        option.value !== location;
+const state = form.querySelector(
+    'input[name="transplant[state]"]:checked'
+).value;
+
+const available =
+    !option.value ||
+    (
+        option.value !== location &&
+        (
+            state === 'planned' ||
+            option.dataset.plannedOnly !== '1'
+        )
+    );
 
                     option.disabled = !available;
                     option.hidden = !available;
@@ -592,13 +630,20 @@ function plot31a_render_transplant_workflow() {
             Array.from(source.options).forEach(
                 function (option) {
 
-                    const available =
-                        !option.value ||
-                        option.dataset.status === 'active' ||
-                        (
-                            state === 'planned' &&
-                            option.dataset.status === 'planned'
-                        );
+const available =
+    !option.value ||
+    (
+        state === 'planned' &&
+        (
+            option.dataset.status === 'active' ||
+            option.dataset.status === 'planned'
+        )
+    ) ||
+    (
+        state === 'actual' &&
+        option.dataset.status === 'active' &&
+        option.dataset.actualAvailable === '1'
+    );
 
                     option.disabled = !available;
                     option.hidden = !available;
@@ -943,24 +988,27 @@ function plot31a_save_transplant() {
             );
         }
 
-        $allowed_locations = array_map(
-            'intval',
-            wp_list_pluck(
-                plot31a_event_locations(),
-                'ID'
-            )
-        );
+if ( ! plot31a_event_location_is_available(
+    $from_id,
+    $data['state']
+) ) {
 
-        if ( ! in_array(
-            $to_id,
-            $allowed_locations,
-            true
-        ) ) {
+    throw new RuntimeException(
+        'The source growing location is unavailable.'
+    );
+}
 
-            throw new RuntimeException(
-                'Select a valid destination.'
-            );
-        }
+if ( ! plot31a_event_location_is_available(
+    $to_id,
+    $data['state']
+) ) {
+
+    throw new RuntimeException(
+        'actual' === $data['state']
+            ? 'Actual transplanting requires an existing destination.'
+            : 'Select a valid planned destination.'
+    );
+}
 
         $start_id = (int) $source['start_event_id'];
 
