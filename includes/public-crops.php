@@ -1,0 +1,483 @@
+<?php
+/**
+ * Plot31a - Public Crop Catalogue.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Register the public crop catalogue shortcode.
+ */
+add_action(
+    'init',
+    'plot31a_register_public_crops_shortcode'
+);
+
+function plot31a_register_public_crops_shortcode() {
+
+    add_shortcode(
+        'plot31a_crops',
+        'plot31a_render_public_crops'
+    );
+}
+
+/**
+ * Retrieve crops suitable for public display.
+ */
+function plot31a_public_get_crops() {
+
+    $crops = array();
+
+    foreach (
+        plot31a_overview_get_crops() as $crop
+    ) {
+
+        if (
+            plot31a_public_growing_record(
+                $crop->ID,
+                'plot31a_crop'
+            )
+        ) {
+
+            $crops[] = $crop;
+        }
+    }
+
+    return $crops;
+}
+
+/**
+ * Retrieve growing activity by crop.
+ */
+function plot31a_public_crop_activity_index() {
+
+    $activity = array();
+
+    foreach (
+        plot31a_map_get_features() as $feature
+    ) {
+
+        if (
+            ! plot31a_public_get_feature(
+                $feature->ID
+            ) ||
+            ! plot31a_map_feature_is_visible(
+                $feature->ID
+            ) ||
+            ! plot31a_feature_supports_growing(
+                $feature->ID,
+                true
+            )
+        ) {
+            continue;
+        }
+
+        foreach (
+            plot31a_public_growing_items(
+                $feature->ID
+            ) as $item
+        ) {
+
+            $crop_id = $item['crop_id'];
+
+            $status = $item['status'];
+
+            if ( ! isset( $activity[ $crop_id ] ) ) {
+
+                $activity[ $crop_id ] = array(
+                    'active'    => 0,
+                    'planned'   => 0,
+                    'completed' => 0,
+                );
+            }
+
+            if (
+                isset(
+                    $activity[ $crop_id ][ $status ]
+                )
+            ) {
+
+                $activity[ $crop_id ][ $status ]++;
+            }
+        }
+    }
+
+    return $activity;
+}
+
+/**
+ * Render the public crop catalogue.
+ */
+function plot31a_render_public_crops( $atts = array() ) {
+
+    // Temporary development restriction.
+    if (
+        'staging' !== wp_get_environment_type() ||
+        ! current_user_can( 'manage_options' )
+    ) {
+        return '';
+    }
+
+    $crop_id =
+        isset( $_GET['plot31a_crop_id'] ) &&
+        is_string( $_GET['plot31a_crop_id'] )
+
+            ? absint(
+                wp_unslash(
+                    $_GET['plot31a_crop_id']
+                )
+            )
+
+            : 0;
+
+    if ( $crop_id ) {
+
+        $crop = plot31a_public_growing_record(
+            $crop_id,
+            'plot31a_crop'
+        );
+
+        if ( $crop ) {
+
+            return plot31a_render_public_crop_overview(
+                $crop
+            );
+        }
+    }
+
+    $crops = plot31a_public_get_crops();
+
+    $fields = plot31a_crop_fields();
+
+    $activity = plot31a_public_crop_activity_index();
+
+    ob_start();
+
+    ?>
+
+    <div class="plot31a-public-crops">
+
+        <?php if ( empty( $crops ) ) : ?>
+
+            <p>No crops recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="display:grid;
+                        grid-template-columns:
+                            repeat(auto-fill,minmax(210px,1fr));
+                        gap:20px;">
+
+                <?php foreach ( $crops as $crop ) :
+
+                    $id = $crop->ID;
+
+                    $group = get_post_meta(
+                        $id,
+                        '_plot31a_crop_group',
+                        true
+                    );
+
+                    $group_label =
+                        $fields['group']['options'][$group]
+                        ?? '';
+
+                    $status = $activity[$id] ?? array();
+
+                    ?>
+
+                    <a href="<?php echo esc_url(
+                        add_query_arg(
+                            'plot31a_crop_id',
+                            $id
+                        )
+                    ); ?>"
+
+                       style="display:block;
+                              border:1px solid #ddd;
+                              border-radius:10px;
+                              overflow:hidden;
+                              text-decoration:none;
+                              color:inherit;">
+
+                        <?php if (
+                            has_post_thumbnail( $id )
+                        ) : ?>
+
+                            <?php echo wp_get_attachment_image(
+                                get_post_thumbnail_id( $id ),
+                                'medium_large',
+                                false,
+                                array(
+                                    'style' =>
+                                        'display:block;
+                                         width:100%;
+                                         aspect-ratio:4/3;
+                                         object-fit:cover;',
+                                )
+                            ); ?>
+
+                        <?php else : ?>
+
+                            <div style="aspect-ratio:4/3;
+                                        display:flex;
+                                        align-items:center;
+                                        justify-content:center;
+                                        background:#f3f1e9;
+                                        color:#65705b;">
+
+                                No photograph yet
+
+                            </div>
+
+                        <?php endif; ?>
+
+                        <div style="padding:16px;">
+
+                            <h3 style="margin:0 0 8px;">
+
+                                <?php echo esc_html(
+                                    $crop->post_title
+                                ); ?>
+
+                            </h3>
+
+                            <?php if (
+                                $group &&
+                                $group_label
+                            ) : ?>
+
+                                <div style="font-size:0.85em;
+                                            margin-bottom:10px;">
+
+                                    <?php echo esc_html(
+                                        $group_label
+                                    ); ?>
+
+                                </div>
+
+                            <?php endif; ?>
+
+                            <?php if (
+                                ! empty( $status['active'] )
+                            ) : ?>
+
+                                <div style="background:#e5efdc;
+                                            color:#385b30;
+                                            border-radius:4px;
+                                            padding:4px 8px;
+                                            margin-top:5px;
+                                            font-size:0.8em;">
+
+                                    Currently growing
+
+                                </div>
+
+                            <?php endif; ?>
+
+                            <?php if (
+                                ! empty( $status['planned'] )
+                            ) : ?>
+
+                                <div style="background:#f1e6c9;
+                                            color:#745a29;
+                                            border-radius:4px;
+                                            padding:4px 8px;
+                                            margin-top:5px;
+                                            font-size:0.8em;">
+
+                                    Planting planned
+
+                                </div>
+
+                            <?php endif; ?>
+
+                            <?php if (
+                                ! empty( $status['completed'] ) &&
+                                empty( $status['active'] )
+                            ) : ?>
+
+                                <div style="background:#eeeeee;
+                                            color:#555;
+                                            border-radius:4px;
+                                            padding:4px 8px;
+                                            margin-top:5px;
+                                            font-size:0.8em;">
+
+                                    Previously grown
+
+                                </div>
+
+                            <?php endif; ?>
+
+                        </div>
+
+                    </a>
+
+                <?php endforeach; ?>
+
+            </div>
+
+        <?php endif; ?>
+
+    </div>
+
+    <?php
+
+    return ob_get_clean();
+}
+
+/**
+ * Render an individual public crop overview.
+ */
+function plot31a_render_public_crop_overview( $crop ) {
+
+    $crop_id = $crop->ID;
+
+    $fields = plot31a_crop_fields();
+
+    $public_fields = array(
+        'scientific_name',
+        'family',
+        'group',
+        'lifecycle',
+    );
+
+    ob_start();
+
+    ?>
+
+    <div class="plot31a-public-crop">
+
+        <p>
+
+            <a href="<?php echo esc_url(
+                remove_query_arg(
+                    'plot31a_crop_id'
+                )
+            ); ?>">
+
+                &larr; All crops
+
+            </a>
+
+        </p>
+
+        <h2>
+
+            <?php echo esc_html(
+                $crop->post_title
+            ); ?>
+
+        </h2>
+
+        <div style="display:flex;
+                    flex-wrap:wrap;
+                    align-items:flex-start;
+                    gap:24px;">
+
+            <div style="flex:1 1 280px;">
+
+                <?php if (
+                    has_post_thumbnail( $crop_id )
+                ) : ?>
+
+                    <?php echo wp_get_attachment_image(
+                        get_post_thumbnail_id( $crop_id ),
+                        'medium_large',
+                        false,
+                        array(
+                            'style' =>
+                                'width:100%; height:auto;
+                                 border-radius:10px;',
+                        )
+                    ); ?>
+
+                <?php else : ?>
+
+                    <div style="background:#f3f1e9;
+                                padding:40px 20px;
+                                color:#65705b;
+                                text-align:center;
+                                border-radius:10px;">
+
+                        No photograph yet.
+
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+            <div style="flex:1 1 280px;">
+
+                <h3>Crop information</h3>
+
+                <table style="width:100%;">
+
+                    <tbody>
+
+                        <?php foreach (
+                            $public_fields as $key
+                        ) :
+
+                            $field = $fields[$key];
+
+                            $value = get_post_meta(
+                                $crop_id,
+                                '_plot31a_crop_' . $key,
+                                true
+                            );
+
+                            if ( '' === $value ) {
+                                continue;
+                            }
+
+                            if (
+                                isset( $field['options'] )
+                            ) {
+
+                                $value =
+                                    $field['options'][$value]
+                                    ?? 'Not specified';
+                            }
+
+                            ?>
+
+                            <tr>
+
+                                <th scope="row"
+                                    style="text-align:left;">
+
+                                    <?php echo esc_html(
+                                        $field['label']
+                                    ); ?>
+
+                                </th>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $value
+                                    ); ?>
+
+                                </td>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <?php
+
+    return ob_get_clean();
+}
