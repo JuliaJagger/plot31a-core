@@ -2754,7 +2754,26 @@ function plot31a_save_plan_revision() {
         $new_date = $old_date;
 
         if ( 'reschedule' === $revision ) {
+if (
+    ! plot31a_event_location_is_available(
+        $event['to_id'],
+        'planned'
+    ) ||
+    (
+        $event['from_id'] &&
+        ! plot31a_event_location_is_available(
+            $event['from_id'],
+            'planned'
+        )
+    )
+) {
 
+    throw new RuntimeException(
+        'One of the planned growing locations ' .
+        'is no longer available. Cancel this plan ' .
+        'and create a new one if required.'
+    );
+}
             if (
                 ! isset( $_POST['revised_date'] ) ||
                 ! is_string( $_POST['revised_date'] )
