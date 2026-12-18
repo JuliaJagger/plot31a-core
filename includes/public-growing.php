@@ -179,26 +179,10 @@ function plot31a_render_public_growing( $feature_id ) {
         return;
     }
 
-    $feature_type = get_post_meta(
-        $feature_id,
-        '_plot31a_feature_type',
-        true
-    );
-
-    $growing_types = array(
-        'raised_bed',
-        'ground_bed',
-        'polytunnel',
-        'greenhouse',
-        'container',
-        'other',
-    );
-
-    if ( ! in_array(
-        $feature_type,
-        $growing_types,
-        true
-    ) ) {
+    if (
+        ! plot31a_public_get_feature( $feature_id ) ||
+        ! plot31a_feature_supports_growing( $feature_id, true )
+    ) {
         return;
     }
 
@@ -246,6 +230,11 @@ function plot31a_render_public_growing( $feature_id ) {
         );
     }
 
+    $harvest_markers = plot31a_timeline_get_harvest_markers(
+        $year,
+        plot31a_public_harvest_records( $feature_id )
+    );
+
     $rows = array();
 
     foreach ( $items as $item ) {
@@ -289,11 +278,16 @@ function plot31a_render_public_growing( $feature_id ) {
             $visible[] = $segment;
         }
 
-        if ( $visible ) {
+        $markers =
+            $harvest_markers[ $item['assignment_id'] ]
+            ?? array();
+
+        if ( $visible || $markers ) {
 
             $rows[] = array(
                 'item'     => $item,
                 'segments' => $visible,
+                'markers'  => $markers,
             );
         }
     }
@@ -386,6 +380,32 @@ function plot31a_render_public_growing( $feature_id ) {
                              );">
                 </span>
                 Approximate dates
+            </span>
+
+            <span>
+                <span style="display:inline-block;
+                             width:10px;height:10px;
+                             background:#ca862e;
+                             border:1px solid #965911;
+                             transform:rotate(45deg);
+                             margin:0 3px;">
+                </span>
+                Harvest
+            </span>
+
+            <span>
+                <span style="display:inline-block;
+                             width:14px;height:10px;
+                             border:1px dashed #965911;
+                             background:repeating-linear-gradient(
+                                 135deg,
+                                 #ca862e,
+                                 #ca862e 3px,
+                                 #f5d8a9 3px,
+                                 #f5d8a9 6px
+                             );">
+                </span>
+                Approximate harvest date
             </span>
 
         </div>
@@ -519,7 +539,11 @@ function plot31a_render_public_growing( $feature_id ) {
                             <td>
 
                                 <div style="position:relative;
-                                            height:44px;
+                                            height:<?php echo esc_attr(
+                                                44 + count(
+                                                    $row['markers']
+                                                ) * 18
+                                            ); ?>px;
                                             overflow:hidden;">
 
                                     <?php foreach (
@@ -623,7 +647,44 @@ function plot31a_render_public_growing( $feature_id ) {
 
                                     <?php endforeach; ?>
 
+                                    <?php
+                                    plot31a_render_public_harvest_markers(
+                                        $row['markers']
+                                    );
+                                    ?>
+
                                 </div>
+
+                                <?php if (
+                                    ! empty( $row['markers'] )
+                                ) : ?>
+
+                                    <details style="font-size:0.8em;
+                                                    margin:6px 0;">
+
+                                        <summary>
+                                            <?php echo esc_html(
+                                                count( $row['markers'] )
+                                            ); ?> harvest(s)
+                                        </summary>
+
+                                        <ul>
+                                            <?php foreach (
+                                                $row['markers'] as $marker
+                                            ) : ?>
+
+                                                <li>
+                                                    <?php echo esc_html(
+                                                        $marker['label']
+                                                    ); ?>
+                                                </li>
+
+                                            <?php endforeach; ?>
+                                        </ul>
+
+                                    </details>
+
+                                <?php endif; ?>
 
                             </td>
 
@@ -1115,4 +1176,85 @@ function plot31a_render_public_harvest_summary( $feature_id ) {
     </section>
 
     <?php
+}
+/**
+ * Render read-only public harvest timeline markers.
+ */
+function plot31a_render_public_harvest_markers(
+    $markers
+) {
+
+    foreach ( $markers as $index => $marker ) {
+
+        $top = 40 + ( $index * 18 );
+
+        ?>
+
+        <span role="img"
+
+              title="<?php echo esc_attr(
+                  $marker['label']
+              ); ?>"
+
+              aria-label="<?php echo esc_attr(
+                  $marker['label']
+              ); ?>"
+
+              style="position:absolute;
+                     display:block;
+                     z-index:5;
+                     box-sizing:border-box;
+
+                     top:<?php echo esc_attr(
+                         $top
+                     ); ?>px;
+
+                     <?php if ( $marker['approximate'] ) : ?>
+
+                         left:<?php echo esc_attr(
+                             $marker['left']
+                         ); ?>%;
+
+                         width:<?php echo esc_attr(
+                             $marker['width']
+                         ); ?>%;
+
+                         height:12px;
+                         border:1px dashed #965911;
+                         border-radius:2px;
+
+                         background:repeating-linear-gradient(
+                             135deg,
+                             #ca862e,
+                             #ca862e 3px,
+                             #f5d8a9 3px,
+                             #f5d8a9 6px
+                         );
+
+                     <?php else : ?>
+
+                         left:clamp(
+                             9px,
+                             <?php echo esc_attr(
+                                 $marker['left']
+                             ); ?>%,
+                             calc(100% - 9px)
+                         );
+
+                         width:12px;
+                         height:12px;
+                         background:#ca862e;
+                         border:1px solid #965911;
+
+                         transform:translateX(-50%)
+                                   rotate(45deg);
+
+                     <?php endif; ?>
+
+                     cursor:default;">
+
+        </span>
+
+        <?php
+    }
 }
