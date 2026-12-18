@@ -23,11 +23,9 @@ function plot31a_register_public_map_shortcode() {
  */
 function plot31a_render_public_map( $atts = array() ) {
 
-    // Temporary restriction during development.
-    if ( 'staging' !== wp_get_environment_type() ||
-         ! current_user_can( 'manage_options' ) ) {
-        return '';
-    }
+if ( ! plot31a_public_display_allowed() ) {
+    return '';
+}
 $atts = shortcode_atts(
     array(
         'feature_page' => '0',
