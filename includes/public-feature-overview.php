@@ -418,6 +418,14 @@ if ( $map_url ) {
 
         </div>
 
+        <?php
+
+        plot31a_render_public_growing(
+            $feature_id
+        );
+
+        ?>
+
     </div>
 
     <?php
