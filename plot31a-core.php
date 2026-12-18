@@ -34,6 +34,7 @@ require_once __DIR__ . '/includes/expense-allocations.php';
 require_once __DIR__ . '/includes/expense-reports.php';
 require_once __DIR__ . '/includes/crop-costs.php';
 require_once __DIR__ . '/includes/crop-overview.php';
+require_once __DIR__ . '/includes/public-crops.php';
 require_once __DIR__ . '/includes/planting-workflow.php';
 require_once __DIR__ . '/includes/transplant-workflow.php';
 require_once __DIR__ . '/includes/growing-planner.php';
