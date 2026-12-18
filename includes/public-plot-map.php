@@ -206,7 +206,7 @@ if ( ! isset( $views[$view] ) ) {
                         ?? '#f3f1e9';
 
                     $stroke = $summary['repair']
-                        ? '#c67b20'
+                        ? '#ff0000'
                         : '#65705b';
 
                     ?>
@@ -247,7 +247,7 @@ if ( ! isset( $views[$view] ) ) {
                             fill="<?php echo esc_attr( $fill ); ?>"
                             stroke="<?php echo esc_attr( $stroke ); ?>"
                             stroke-width="<?php
-                                echo $summary['repair'] ? '3' : '1';
+                                echo $summary['repair'] ? '5' : '1';
                             ?>"
                             rx="3"/>
 
@@ -337,7 +337,7 @@ wp_enqueue_script(
     <?php if ( 'growing' !== $view ) : ?>
             <span style="padding:5px 10px;
                          font-size:0.85em;
-                         border:3px solid #c67b20;
+                         border:5px solid #ff0000;
                          border-radius:4px;">
 
                 Repair or condition issue
