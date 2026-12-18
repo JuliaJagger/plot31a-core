@@ -8,10 +8,15 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Retrieve direct crop expenditure by growing season.
  */
-function plot31a_get_crop_cost_summaries() {
+function plot31a_get_crop_cost_summaries(
+    $purchases = null
+) {
 
-    $purchases =
-        plot31a_expense_get_purchase_records();
+    if ( null === $purchases ) {
+
+        $purchases =
+            plot31a_expense_get_purchase_records();
+    }
 
     $summary = array();
 
@@ -638,9 +643,14 @@ function plot31a_crop_add_harvest(
 /**
  * Combine crop expenditure with validated harvests.
  */
-function plot31a_get_crop_performance_summaries() {
+function plot31a_get_crop_performance_summaries(
+    $purchases = null,
+    $harvests = null
+) {
 
-    $summary = plot31a_get_crop_cost_summaries();
+    $summary = plot31a_get_crop_cost_summaries(
+        $purchases
+    );
 
     /**
      * Prepare existing expenditure records.
@@ -657,9 +667,14 @@ function plot31a_get_crop_performance_summaries() {
         );
     }
 
-    $data = plot31a_harvest_get_records();
+    if ( null === $harvests ) {
 
-    foreach ( $data['records'] as $harvest ) {
+        $data = plot31a_harvest_get_records();
+
+        $harvests = $data['records'];
+    }
+
+    foreach ( $harvests as $harvest ) {
 
         $crop_id = absint(
             $harvest['crop_id']
