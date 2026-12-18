@@ -110,13 +110,9 @@ function plot31a_public_crop_activity_index() {
  */
 function plot31a_render_public_crops( $atts = array() ) {
 
-    // Temporary development restriction.
-    if (
-        'staging' !== wp_get_environment_type() ||
-        ! current_user_can( 'manage_options' )
-    ) {
-        return '';
-    }
+if ( ! plot31a_public_display_allowed() ) {
+    return '';
+}
     $atts = shortcode_atts(
         array(
             'feature_page' => '0',
