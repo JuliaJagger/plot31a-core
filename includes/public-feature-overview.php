@@ -97,16 +97,17 @@ function plot31a_public_page_url( $page_id ) {
         return '';
     }
 
-    if ( 'publish' !== $page->post_status ) {
+if ( 'publish' !== $page->post_status ) {
 
-        if (
-            'private' !== $page->post_status ||
-            'staging' !== wp_get_environment_type() ||
-            ! current_user_can( 'manage_options' )
-        ) {
-            return '';
-        }
+    if (
+        'private' !== $page->post_status ||
+        ! plot31a_public_display_allowed() ||
+        ! current_user_can( 'manage_options' ) ||
+        ! current_user_can( 'read_post', $page_id )
+    ) {
+        return '';
     }
+}
 
     return get_permalink( $page_id ) ?: '';
 }
