@@ -644,11 +644,13 @@ function plot31a_render_public_crop_overview(
                     align-items:flex-start;
                     gap:24px;">
 
-            <div style="flex:1 1 280px;">
+<div style="flex:0 1 360px;
+            max-width:100%;
+            min-width:0;">
 
-                <?php if (
-                    has_post_thumbnail( $crop_id )
-                ) : ?>
+    <?php if (
+        has_post_thumbnail( $crop_id )
+    ) : ?>
 
                     <?php echo wp_get_attachment_image(
                         get_post_thumbnail_id( $crop_id ),
