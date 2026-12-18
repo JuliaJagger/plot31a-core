@@ -117,7 +117,17 @@ function plot31a_render_public_crops( $atts = array() ) {
     ) {
         return '';
     }
+    $atts = shortcode_atts(
+        array(
+            'feature_page' => '0',
+        ),
+        $atts,
+        'plot31a_crops'
+    );
 
+    $feature_page_url = plot31a_public_page_url(
+        $atts['feature_page']
+    );
     $crop_id =
         isset( $_GET['plot31a_crop_id'] ) &&
         is_string( $_GET['plot31a_crop_id'] )
@@ -140,7 +150,8 @@ function plot31a_render_public_crops( $atts = array() ) {
         if ( $crop ) {
 
             return plot31a_render_public_crop_overview(
-                $crop
+                $crop,
+                $feature_page_url
             );
         }
     }
@@ -330,7 +341,10 @@ function plot31a_render_public_crops( $atts = array() ) {
 /**
  * Render an individual public crop overview.
  */
-function plot31a_render_public_crop_overview( $crop ) {
+function plot31a_render_public_crop_overview(
+    $crop,
+    $feature_page_url = ''
+) {
 
     $crop_id = $crop->ID;
 
@@ -478,6 +492,11 @@ function plot31a_render_public_crop_overview( $crop ) {
         <?php
         plot31a_render_public_crop_varieties(
             $crop_id
+        );
+
+        plot31a_render_public_crop_activity(
+            $crop_id,
+            $feature_page_url
         );
         ?>
 
@@ -1011,6 +1030,243 @@ function plot31a_render_public_variety_requirements(
         <?php endif; ?>
 
     </details>
+
+    <?php
+}
+/**
+ * Retrieve public growing assignments for a crop.
+ */
+function plot31a_public_crop_growing_records( $crop_id ) {
+
+    $crop_id = absint( $crop_id );
+
+    $records = array();
+
+    foreach (
+        plot31a_map_get_features() as $feature
+    ) {
+
+        if (
+            ! plot31a_public_get_feature(
+                $feature->ID
+            ) ||
+            ! plot31a_map_feature_is_visible(
+                $feature->ID
+            ) ||
+            ! plot31a_feature_supports_growing(
+                $feature->ID,
+                true
+            )
+        ) {
+            continue;
+        }
+
+        foreach (
+            plot31a_public_growing_items(
+                $feature->ID
+            ) as $item
+        ) {
+
+            if (
+                absint( $item['crop_id'] ) !== $crop_id
+            ) {
+                continue;
+            }
+
+            $item['feature_id'] = $feature->ID;
+
+            $item['feature_name'] =
+                $feature->post_title;
+
+            $records[] = $item;
+        }
+    }
+
+    usort(
+        $records,
+        function ( $a, $b ) {
+
+            return strcmp(
+                $a['start_bounds'][0] ?? '9999-12-31',
+                $b['start_bounds'][0] ?? '9999-12-31'
+            );
+        }
+    );
+
+    return $records;
+}
+
+/**
+ * Render growing activity for a public crop.
+ */
+function plot31a_render_public_crop_activity(
+    $crop_id,
+    $feature_page_url = ''
+) {
+
+    $records = plot31a_public_crop_growing_records(
+        $crop_id
+    );
+
+    $groups = array(
+        'active'    => array(),
+        'planned'   => array(),
+        'completed' => array(),
+    );
+
+    foreach ( $records as $record ) {
+
+        $status = $record['status'];
+
+        if ( isset( $groups[$status] ) ) {
+
+            $groups[$status][] = $record;
+        }
+    }
+
+    $headings = array(
+        'active'    => 'Currently growing',
+        'planned'   => 'Future planting',
+        'completed' => 'Growing history',
+    );
+
+    ?>
+
+    <section class="plot31a-public-crop-activity"
+             style="margin-top:40px;">
+
+        <h2>Growing at Plot31a</h2>
+
+        <?php foreach (
+            $groups as $status => $items
+        ) : ?>
+
+            <h3>
+
+                <?php echo esc_html(
+                    $headings[$status]
+                ); ?>
+
+            </h3>
+
+            <?php if ( empty( $items ) ) : ?>
+
+                <p>No records yet.</p>
+
+                <?php continue; ?>
+
+            <?php endif; ?>
+
+            <div style="overflow-x:auto;">
+
+                <table style="width:100%;
+                              min-width:600px;">
+
+                    <thead>
+
+                        <tr>
+                            <th scope="col">Location</th>
+                            <th scope="col">Variety</th>
+                            <th scope="col">Season</th>
+                            <th scope="col">Start date</th>
+                            <th scope="col">End date</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        <?php foreach ( $items as $item ) : ?>
+
+                            <tr>
+
+                                <td>
+
+                                    <?php if (
+                                        $feature_page_url
+                                    ) : ?>
+
+                                        <a href="<?php
+                                            echo esc_url(
+                                                add_query_arg(
+                                                    array(
+                                                        'plot31a_feature_id' =>
+                                                            $item['feature_id'],
+
+                                                        'plot31a_view' =>
+                                                            'growing',
+                                                    ),
+                                                    $feature_page_url
+                                                )
+                                            );
+                                        ?>">
+
+                                            <?php echo esc_html(
+                                                $item['feature_name']
+                                            ); ?>
+
+                                        </a>
+
+                                    <?php else : ?>
+
+                                        <?php echo esc_html(
+                                            $item['feature_name']
+                                        ); ?>
+
+                                    <?php endif; ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $item['variety_name']
+                                            ?: 'Not specified'
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        $item['season']
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        plot31a_event_display_date(
+                                            $item['start_date']
+                                        ) ?: 'Unknown'
+                                    ); ?>
+
+                                </td>
+
+                                <td>
+
+                                    <?php echo esc_html(
+                                        plot31a_public_growing_end_date(
+                                            $item
+                                        )
+                                    ); ?>
+
+                                </td>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        <?php endforeach; ?>
+
+    </section>
 
     <?php
 }
