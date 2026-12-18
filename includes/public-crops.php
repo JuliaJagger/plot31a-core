@@ -658,6 +658,12 @@ function plot31a_render_public_crop_varieties( $crop_id ) {
 
                     </div>
 
+                    <?php
+                    plot31a_render_public_variety_calendar(
+                        $id
+                    );
+                    ?>
+
                 </article>
 
             <?php endforeach; ?>
@@ -665,6 +671,197 @@ function plot31a_render_public_crop_varieties( $crop_id ) {
         <?php endif; ?>
 
     </section>
+
+    <?php
+}
+/**
+ * Render a variety's recommended growing calendar.
+ */
+function plot31a_render_public_variety_calendar( $variety_id ) {
+
+    if (
+        ! plot31a_public_growing_record(
+            $variety_id,
+            'plot31a_variety'
+        )
+    ) {
+        return;
+    }
+
+    $months = plot31a_calendar_months();
+
+    $activities = plot31a_variety_calendar_fields();
+
+    $colours = array(
+        'sow_under_cover' => '#91b9d3',
+        'direct_sow'      => '#88ad72',
+        'transplant'      => '#b2c99b',
+        'plant_stock'     => '#b8a38a',
+        'chit'            => '#c8b6d8',
+        'harvest'         => '#e8b964',
+    );
+
+    $rows = array();
+
+    foreach ( $activities as $key => $label ) {
+
+        $saved = plot31a_clean_calendar_months(
+            get_post_meta(
+                $variety_id,
+                '_plot31a_variety_calendar_' . $key,
+                true
+            )
+        );
+
+        if ( empty( $saved ) ) {
+            continue;
+        }
+
+        $rows[] = array(
+            'label'  => $label,
+            'months' => $saved,
+            'colour' => $colours[$key] ?? '#88ad72',
+        );
+    }
+
+    ?>
+
+    <details style="margin-top:20px;">
+
+        <summary style="cursor:pointer;
+                        font-weight:bold;">
+
+            Recommended growing calendar
+
+        </summary>
+
+        <?php if ( empty( $rows ) ) : ?>
+
+            <p>No recommended growing dates recorded yet.</p>
+
+        <?php else : ?>
+
+            <div style="overflow-x:auto;
+                        margin-top:15px;">
+
+                <table style="width:100%;
+                              min-width:680px;
+                              border-collapse:collapse;
+                              font-size:0.85em;">
+
+                    <thead>
+
+                        <tr>
+
+                            <th scope="col"
+                                style="text-align:left;">
+
+                                Activity
+
+                            </th>
+
+                            <?php foreach ( $months as $month ) : ?>
+
+                                <th scope="col"
+                                    style="text-align:center;">
+
+                                    <?php echo esc_html(
+                                        $month
+                                    ); ?>
+
+                                </th>
+
+                            <?php endforeach; ?>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        <?php foreach ( $rows as $row ) : ?>
+
+                            <tr>
+
+                                <th scope="row"
+                                    style="text-align:left;
+                                           padding:8px;">
+
+                                    <?php echo esc_html(
+                                        $row['label']
+                                    ); ?>
+
+                                </th>
+
+                                <?php foreach (
+                                    $months as $number => $month
+                                ) :
+
+                                    $included = in_array(
+                                        $number,
+                                        $row['months'],
+                                        true
+                                    );
+
+                                    ?>
+
+                                    <td style="padding:4px;
+                                               text-align:center;">
+
+                                        <div style="padding:8px 2px;
+                                                    min-width:24px;
+                                                    border-radius:3px;
+                                                    color:#263124;
+                                                    background:<?php
+                                                        echo esc_attr(
+                                                            $included
+                                                                ? $row['colour']
+                                                                : '#eeeeee'
+                                                        );
+                                                    ?>;"
+
+                                             aria-label="<?php
+                                                 echo esc_attr(
+                                                     $month . ': ' .
+                                                     ( $included
+                                                         ? 'Recommended'
+                                                         : 'Not selected'
+                                                     )
+                                                 );
+                                             ?>">
+
+                                            <?php echo $included
+                                                ? '&#10003;'
+                                                : '&ndash;';
+                                            ?>
+
+                                        </div>
+
+                                    </td>
+
+                                <?php endforeach; ?>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p style="font-size:0.85em;">
+
+                Recommended timing may vary depending
+                on weather and growing conditions.
+                These are not actual planting or harvest records.
+
+            </p>
+
+        <?php endif; ?>
+
+    </details>
 
     <?php
 }
