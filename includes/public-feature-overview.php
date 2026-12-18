@@ -79,14 +79,69 @@ function plot31a_public_get_feature( $feature_id ) {
 /**
  * Render the public feature overview.
  */
-function plot31a_render_public_feature() {
+function plot31a_public_page_url( $page_id ) {
+
+    $page_id = absint( $page_id );
+
+    if ( ! $page_id ) {
+        return '';
+    }
+
+    $page = get_post( $page_id );
+
+    if (
+        ! $page ||
+        'page' !== $page->post_type ||
+        ! in_array(
+            $page->post_status,
+            array( 'publish', 'private' ),
+            true
+        )
+    ) {
+        return '';
+    }
+
+    return get_permalink( $page_id ) ?: '';
+}
+
+function plot31a_render_public_feature( $atts = array() ) {
 
     // Temporary development restriction.
     if ( 'staging' !== wp_get_environment_type() ||
          ! current_user_can( 'manage_options' ) ) {
         return '';
     }
+$atts = shortcode_atts(
+    array(
+        'map_page' => '0',
+    ),
+    $atts,
+    'plot31a_feature'
+);
 
+$map_url = plot31a_public_page_url(
+    $atts['map_page']
+);
+
+$views = plot31a_map_views();
+
+$view = isset( $_GET['plot31a_view'] ) &&
+    is_string( $_GET['plot31a_view'] )
+    ? sanitize_key( wp_unslash( $_GET['plot31a_view'] ) )
+    : 'construction';
+
+if ( ! isset( $views[$view] ) ) {
+    $view = 'construction';
+}
+
+if ( $map_url ) {
+
+    $map_url = add_query_arg(
+        'plot31a_view',
+        $view,
+        $map_url
+    );
+}
     $feature_id = isset( $_GET['plot31a_feature_id'] ) &&
         is_string( $_GET['plot31a_feature_id'] )
         ? absint( wp_unslash( $_GET['plot31a_feature_id'] ) )
@@ -168,7 +223,21 @@ function plot31a_render_public_feature() {
     ?>
 
     <div class="plot31a-public-feature">
+<?php if ( $map_url ) : ?>
 
+    <p>
+
+        <a href="<?php echo esc_url(
+            $map_url
+        ); ?>">
+
+            &larr; Back to Plot Map
+
+        </a>
+
+    </p>
+
+<?php endif; ?>
         <p>
             <a href="<?php echo esc_url(
                 remove_query_arg( 'plot31a_feature_id' )
