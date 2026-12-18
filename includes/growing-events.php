@@ -123,32 +123,71 @@ function plot31a_event_units() {
 }
 
 /**
+ * Determine whether a location is available
+ * for a new growing activity.
+ */
+function plot31a_event_location_is_available(
+    $location_id,
+    $state = 'actual'
+) {
+
+    $location_id = absint( $location_id );
+
+    if (
+        ! $location_id ||
+        'plot31a_feature' !== get_post_type( $location_id ) ||
+        'publish' !== get_post_status( $location_id )
+    ) {
+        return false;
+    }
+
+    $construction = get_post_meta(
+        $location_id,
+        '_plot31a_construction_status',
+        true
+    );
+
+    if ( in_array(
+        $construction,
+        array( 'cancelled', 'removed' ),
+        true
+    ) ) {
+        return false;
+    }
+
+    return plot31a_feature_supports_growing(
+        $location_id,
+        'actual' !== $state
+    );
+}
+
+/**
  * Retrieve available growing locations.
  */
-function plot31a_event_locations() {
+function plot31a_event_locations(
+    $state = 'actual'
+) {
 
-    return get_posts( array(
+    $locations = get_posts( array(
         'post_type'      => 'plot31a_feature',
         'post_status'    => 'publish',
         'posts_per_page' => -1,
         'orderby'        => 'title',
         'order'          => 'ASC',
-        'meta_query'     => array(
-            array(
-                'key'     => '_plot31a_feature_type',
-                'value'   => array(
-                    'raised_bed',
-                    'ground_bed',
-                    'polytunnel',
-                    'greenhouse',
-                    'container',
-                    'home',
-                    'other',
-                ),
-                'compare' => 'IN',
-            ),
-        ),
     ) );
+
+    return array_values(
+        array_filter(
+            $locations,
+            function ( $location ) use ( $state ) {
+
+                return plot31a_event_location_is_available(
+                    $location->ID,
+                    $state
+                );
+            }
+        )
+    );
 }
 
 /**
@@ -202,7 +241,32 @@ function plot31a_render_event_meta_box( $post ) {
         'order'          => 'ASC',
     ) );
 
-    $locations = plot31a_event_locations();
+    $locations = plot31a_event_locations( 'planned' );
+
+/*
+ * Retain previously selected historical locations,
+ * even when they are no longer available.
+ */
+$location_ids = array_map(
+    'intval',
+    wp_list_pluck( $locations, 'ID' )
+);
+
+foreach ( array( 'from_id', 'to_id' ) as $key ) {
+
+    $saved_id = absint( $get( $key ) );
+
+    if (
+        $saved_id &&
+        ! in_array( $saved_id, $location_ids, true ) &&
+        'plot31a_feature' === get_post_type( $saved_id ) &&
+        'publish' === get_post_status( $saved_id )
+    ) {
+
+        $locations[] = get_post( $saved_id );
+        $location_ids[] = $saved_id;
+    }
+}
     /**
      * Preselect the batch when opening a new event
      * directly from a growing batch record.
@@ -381,7 +445,24 @@ function plot31a_render_event_meta_box( $post ) {
                     <option value="<?php echo esc_attr( $location->ID ); ?>"
                         <?php selected( $get( $key ), $location->ID ); ?>>
 
-                        <?php echo esc_html( $location->post_title ); ?>
+                        <?php
+
+echo esc_html( $location->post_title );
+
+if ( ! plot31a_event_location_is_available(
+    $location->ID,
+    'actual'
+) ) {
+
+    echo plot31a_event_location_is_available(
+        $location->ID,
+        'planned'
+    )
+        ? ' (planned only)'
+        : ' (historical location)';
+}
+
+?>
 
                     </option>
 
@@ -667,11 +748,6 @@ if ( 'harvested' === $data['type'] ) {
         $data['unit'] = '';
     }
 
-    $allowed_locations = array_map(
-        'intval',
-        wp_list_pluck( plot31a_event_locations(), 'ID' )
-    );
-
     $rules = $types[ $data['type'] ];
 
     foreach (
@@ -697,19 +773,100 @@ if ( 'harvested' === $data['type'] ) {
             );
         }
 
-        if (
-            $data[ $key ] &&
-            ! in_array(
-                $data[ $key ],
-                $allowed_locations,
+if ( $data[$key] ) {
+
+    $location_id = $data[$key];
+
+    /*
+     * The referenced feature must still exist.
+     */
+    if (
+        'plot31a_feature' !== get_post_type( $location_id ) ||
+        'publish' !== get_post_status( $location_id )
+    ) {
+        return new WP_Error(
+            'invalid_location',
+            'The selected growing location is unavailable.'
+        );
+    }
+
+    /*
+     * Preserve valid relationships in previously
+     * published events.
+     */
+    $existing_event = $post_id &&
+        'publish' === get_post_status( $post_id );
+
+    $preserve_location = $existing_event && ! $submitted;
+
+    /*
+     * Allow an existing actual event to be edited,
+     * or an existing event to be cancelled,
+     * without losing its historical location.
+     */
+    if ( $existing_event && $submitted ) {
+
+        $same_location = $location_id === absint(
+            get_post_meta(
+                $post_id,
+                '_plot31a_event_' . $key,
                 true
             )
-        ) {
-            return new WP_Error(
-                'invalid_location',
-                'The selected growing location is unavailable.'
+        );
+
+        $same_batch = $data['batch_id'] === absint(
+            get_post_meta(
+                $post_id,
+                '_plot31a_event_batch_id',
+                true
+            )
+        );
+
+        $same_type = $data['type'] === get_post_meta(
+            $post_id,
+            '_plot31a_event_type',
+            true
+        );
+
+        $previous_state = get_post_meta(
+            $post_id,
+            '_plot31a_event_state',
+            true
+        );
+
+        $preserve_location =
+            $same_location &&
+            $same_batch &&
+            $same_type &&
+            (
+                'cancelled' === $data['state'] ||
+                (
+                    'actual' === $previous_state &&
+                    'actual' === $data['state']
+                )
             );
-        }
+    }
+
+    /*
+     * New growing activities must use an
+     * appropriate available location.
+     */
+    if (
+        ! $preserve_location &&
+        ! plot31a_event_location_is_available(
+            $location_id,
+            $data['state']
+        )
+    ) {
+
+        return new WP_Error(
+            'invalid_location',
+            'actual' === $data['state']
+                ? 'Actual growing requires an existing growing location. Update the feature type first.'
+                : 'The selected location is not available for planned growing.'
+        );
+    }
+}
     }
 
 if (
