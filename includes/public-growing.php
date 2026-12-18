@@ -177,11 +177,9 @@ function plot31a_render_public_growing(
     $crop_page_url = ''
 ) {
 
-    // Temporary development restriction.
-    if ( 'staging' !== wp_get_environment_type() ||
-         ! current_user_can( 'manage_options' ) ) {
-        return;
-    }
+if ( ! plot31a_public_display_allowed() ) {
+    return '';
+}
 
     if (
         ! plot31a_public_get_feature( $feature_id ) ||
@@ -1006,12 +1004,9 @@ function plot31a_render_public_harvest_summary(
     $crop_page_url = ''
 ) {
 
-    if (
-        'staging' !== wp_get_environment_type() ||
-        ! current_user_can( 'manage_options' )
-    ) {
-        return;
-    }
+if ( ! plot31a_public_display_allowed() ) {
+    return '';
+}
 
     if (
         ! plot31a_public_get_feature( $feature_id ) ||
