@@ -941,7 +941,7 @@ if ( ! plot31a_map_feature_is_visible(
                         ?? '#f3f1e9';
 
                     $stroke = $summary['repair']
-                        ? '#c67b20'
+                        ? '#ff0000'
                         : '#65705b';
 
                     $accessible_label =
@@ -969,7 +969,7 @@ if ( ! plot31a_map_feature_is_visible(
                             fill="<?php echo esc_attr( $fill ); ?>"
                             stroke="<?php echo esc_attr( $stroke ); ?>"
                             stroke-width="<?php
-                                echo $summary['repair'] ? '3' : '1';
+                                echo $summary['repair'] ? '5' : '1';
                             ?>"
                             rx="3"/>
 
@@ -1032,7 +1032,7 @@ if ( ! plot31a_map_feature_is_visible(
 <?php if ( 'growing' !== $view ) : ?>
 
     <span style="padding:6px 12px;
-                 border:3px solid #c67b20;">
+                 border:5px solid #ff0000;">
 
         Repair or condition issue
 
