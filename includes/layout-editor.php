@@ -1,4 +1,3 @@
-
 <?php
 /**
  * Plot31a - Visual plot layout editor.
