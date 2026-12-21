@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Plot31a Core
  * Description: Custom allotment management functionality for Plot31a.
- * Version: 0.1.0-dev.2
+ * Version: 1.0.0
  * Author: Plot31a
  * Requires at least: 6.6
  * Requires PHP: 8.1
