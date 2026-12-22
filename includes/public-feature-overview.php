@@ -307,7 +307,7 @@ if ( $map_url ) {
 
                 <h3>Feature details</h3>
 
-                <table style="width:100%;
+                <table class="plot31a-table plot31a-table--data" style="width:100%;
                               border-collapse:collapse;">
 
                     <tbody>
@@ -563,7 +563,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
                             <?php echo esc_html(
                                 '£' .
-                                plot31a_expense_pence_to_amount(
+                                plot31a_expense_display_amount(
                                     $totals[ $key ]
                                 )
                             ); ?>
@@ -591,7 +591,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $total
                         )
                     ); ?>
@@ -608,7 +608,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $estimated
                         )
                     ); ?>
@@ -627,7 +627,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $provisional
                         )
                     ); ?>

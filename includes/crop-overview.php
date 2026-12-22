@@ -785,7 +785,7 @@ function plot31a_render_crop_assignment_table(
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 

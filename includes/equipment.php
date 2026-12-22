@@ -165,7 +165,7 @@ function plot31a_render_equipment_details( $post ) {
         'plot31a_equipment_nonce'
     );
 
-    echo '<table class="form-table">';
+    echo '<table class="plot31a-table plot31a-table--form form-table">';
 
     echo '<tr><th>Equipment type</th><td>Bed cover</td></tr>';
 

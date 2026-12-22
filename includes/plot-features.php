@@ -178,7 +178,7 @@ function plot31a_render_feature_metabox( $post ) {
         'plot31a_feature_nonce'
     );
 
-    echo '<table class="form-table">';
+    echo '<table class="plot31a-table plot31a-table--form form-table">';
 
     foreach ( plot31a_feature_fields() as $key => $field ) {
 

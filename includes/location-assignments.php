@@ -402,7 +402,7 @@ function plot31a_render_assignment_meta_box( $post ) {
             ),
         );
 
-        echo '<table class="widefat striped"><tbody>';
+        echo '<table class="plot31a-table plot31a-table--data widefat striped"><tbody>';
 
         foreach ( $summary as $label => $value ) {
 

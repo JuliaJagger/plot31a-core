@@ -1304,7 +1304,7 @@ foreach ( $records as $index => $record ) {
 
             <div style="overflow-x:auto;">
 
-                <table class="widefat striped">
+                <table class="plot31a-table plot31a-table--data widefat striped">
 
                     <thead>
                         <tr>
@@ -1576,7 +1576,7 @@ function plot31a_render_crop_harvest_summary( $records ) {
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
                 <tr>

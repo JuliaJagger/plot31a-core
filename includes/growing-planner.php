@@ -438,7 +438,7 @@ function plot31a_render_planner_table(
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 
@@ -892,7 +892,7 @@ function plot31a_render_annual_growing_planner( $year ) {
 
         <div style="overflow-x:auto;">
 
-            <table class="widefat"
+            <table class="plot31a-table plot31a-table--visual widefat"
                    style="min-width:1100px;">
 
                 <thead>

@@ -170,7 +170,7 @@ function plot31a_render_cost_allocations( $post ) {
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 
@@ -220,7 +220,7 @@ function plot31a_render_cost_allocations( $post ) {
                                 '' === $summary['total']
                                     ? 'Unknown'
                                     : '£' .
-                                        plot31a_expense_pence_to_amount(
+                                        plot31a_expense_display_amount(
                                             $summary['total']
                                         )
                             ); ?>
@@ -231,7 +231,7 @@ function plot31a_render_cost_allocations( $post ) {
 
                             <?php echo esc_html(
                                 '£' .
-                                plot31a_expense_pence_to_amount(
+                                plot31a_expense_display_amount(
                                     $summary['allocated']
                                 )
                             ); ?>
@@ -248,7 +248,7 @@ function plot31a_render_cost_allocations( $post ) {
                                             ? '-£'
                                             : '£'
                                       ) .
-                                      plot31a_expense_pence_to_amount(
+                                      plot31a_expense_display_amount(
                                           abs(
                                               $summary['remaining']
                                           )
@@ -639,7 +639,7 @@ if ( ! $purchase_id && '' === $item_id ) {
                 '' === $summary['total']
                     ? 'Unknown'
                     : '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $summary['total']
                         )
             ); ?>
@@ -685,7 +685,7 @@ if ( ! $purchase_id && '' === $item_id ) {
         
         <div style="overflow-x:auto;">
 
-            <table class="widefat striped"
+            <table class="plot31a-table plot31a-table--data widefat striped"
                    style="min-width:850px;">
 
                 <thead>
@@ -1619,7 +1619,7 @@ function plot31a_render_item_allocation_breakdown(
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $allocation['amount_pence']
                         )
                     ); ?>
@@ -1786,7 +1786,7 @@ function plot31a_render_purchase_allocation_summary(
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $amount
                         )
                     ); ?>
@@ -1824,7 +1824,7 @@ function plot31a_render_purchase_allocation_summary(
 
             <?php echo esc_html(
                 '£' .
-                plot31a_expense_pence_to_amount(
+                plot31a_expense_display_amount(
                     $summary['estimated_allocations']
                 )
             ); ?>

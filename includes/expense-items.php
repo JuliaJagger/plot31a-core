@@ -211,7 +211,7 @@ function plot31a_render_expense_items( $post ) {
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped"
+        <table class="plot31a-table plot31a-table--data widefat striped"
                style="min-width:750px;">
 
             <thead>
@@ -825,7 +825,7 @@ function plot31a_render_purchase_reconciliation(
 
         <h3>Purchase reconciliation</h3>
 
-        <table class="widefat">
+        <table class="plot31a-table plot31a-table--data widefat">
 
             <tbody>
 
@@ -839,7 +839,7 @@ function plot31a_render_purchase_reconciliation(
                             null === $data['purchase_total']
                                 ? 'Unknown'
                                 : '£' .
-                                    plot31a_expense_pence_to_amount(
+                                    plot31a_expense_display_amount(
                                         $data['purchase_total']
                                     )
                         ); ?>
@@ -855,7 +855,7 @@ function plot31a_render_purchase_reconciliation(
                     <td>
                         <?php echo esc_html(
                             '£' .
-                            plot31a_expense_pence_to_amount(
+                            plot31a_expense_display_amount(
                                 $data['items_total']
                             )
                         ); ?>
@@ -887,7 +887,7 @@ function plot31a_render_purchase_reconciliation(
                             null === $data['difference']
                                 ? 'Not yet calculable'
                                 : '£' .
-                                    plot31a_expense_pence_to_amount(
+                                    plot31a_expense_display_amount(
                                         abs( $data['difference'] )
                                     )
                         ); ?>

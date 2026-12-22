@@ -414,7 +414,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
         <div style="overflow-x:auto;">
 
-            <table style="width:100%;
+            <table class="plot31a-table plot31a-table--visual" style="width:100%;
                           min-width:850px;
                           table-layout:fixed;
                           border-collapse:collapse;">
@@ -794,7 +794,7 @@ function plot31a_render_public_growing_tables(
 
                 <div style="overflow-x:auto;">
 
-                    <table style="width:100%;
+                    <table class="plot31a-table plot31a-table--data" style="width:100%;
                                   min-width:650px;
                                   border-collapse:collapse;
                                   font-size:0.9em;">
@@ -1100,7 +1100,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
             <div style="overflow-x:auto;">
 
-                <table style="width:100%;">
+                <table class="plot31a-table plot31a-table--data" style="width:100%;">
 
                     <thead>
                         <tr>

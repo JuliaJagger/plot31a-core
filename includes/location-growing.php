@@ -230,7 +230,7 @@ function plot31a_render_location_assignment_table( $items ) {
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
                 <tr>

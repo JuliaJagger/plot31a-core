@@ -561,7 +561,7 @@ function plot31a_render_variety_calendar( $post ) {
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped"
+        <table class="plot31a-table plot31a-table--visual widefat striped"
                style="min-width:750px;">
 
             <thead>
@@ -861,7 +861,7 @@ function plot31a_render_variety_requirements( $post ) {
         For a single value, enter it in the From column.
     </p>
 
-    <table class="widefat striped">
+    <table class="plot31a-table plot31a-table--data widefat striped">
 
         <thead>
             <tr>

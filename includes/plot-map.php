@@ -1097,7 +1097,7 @@ if ( ! plot31a_map_feature_is_visible(
 
             <h2><?php echo esc_html( $heading ); ?></h2>
 
-            <table class="widefat striped">
+            <table class="plot31a-table plot31a-table--data widefat striped">
 
                 <thead>
                     <tr>

@@ -343,7 +343,7 @@ function plot31a_render_crop_costs() {
 
         <div style="overflow-x:auto;">
 
-            <table class="widefat striped">
+            <table class="plot31a-table plot31a-table--data widefat striped">
 
                 <thead>
 
@@ -852,7 +852,7 @@ function plot31a_crop_performance_value(
     }
 
     return '£' .
-        plot31a_expense_pence_to_amount(
+        plot31a_expense_display_amount(
             $record[ $key ]
         );
 }
@@ -893,9 +893,11 @@ function plot31a_crop_cost_rate_display(
             ( $record['weight_g'] / 1000 );
 
         $result = '£' .
-            number_format_i18n(
+            number_format(
                 $cost_per_kg,
-                2
+                2,
+                '.',
+                ','
             ) . '/kg';
 
         if (
@@ -957,9 +959,11 @@ function plot31a_crop_cost_rate_display(
         } else {
 
             $result = '£' .
-                number_format_i18n(
+                number_format(
                     $cost_per_unit / 100,
-                    2
+                    2,
+                    '.',
+                    ','
                 ) . '/' . $unit_labels[ $unit ];
         }
 
@@ -1101,7 +1105,7 @@ function plot31a_render_crop_location_productivity(
 
             <div style="overflow-x:auto;">
 
-                <table class="widefat striped">
+                <table class="plot31a-table plot31a-table--data widefat striped">
 
                     <thead>
 

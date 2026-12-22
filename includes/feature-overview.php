@@ -229,7 +229,7 @@ function plot31a_render_feature_overview() {
 
                     <h2>Feature details</h2>
 
-                    <table class="widefat striped">
+                    <table class="plot31a-table plot31a-table--data widefat striped">
 
                         <tbody>
 

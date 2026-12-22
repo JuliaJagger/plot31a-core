@@ -679,7 +679,7 @@ function plot31a_render_public_crop_overview(
 
                 <h3>Crop information</h3>
 
-                <table style="width:100%;">
+                <table class="plot31a-table plot31a-table--data" style="width:100%;">
 
                     <tbody>
 
@@ -1027,7 +1027,7 @@ function plot31a_render_public_variety_calendar( $variety_id ) {
             <div style="overflow-x:auto;
                         margin-top:15px;">
 
-                <table style="width:100%;
+                <table class="plot31a-table plot31a-table--visual" style="width:100%;
                               min-width:680px;
                               border-collapse:collapse;
                               font-size:0.85em;">
@@ -1420,7 +1420,7 @@ function plot31a_render_public_crop_activity(
 
             <div style="overflow-x:auto;">
 
-                <table style="width:100%;
+                <table class="plot31a-table plot31a-table--data" style="width:100%;
                               min-width:600px;
                               table-layout:fixed;
                               border-collapse:collapse;
@@ -1767,7 +1767,7 @@ function plot31a_render_public_crop_harvests( $crop_id ) {
 
             <div style="overflow-x:auto;">
 
-                <table style="width:100%;
+                <table class="plot31a-table plot31a-table--data" style="width:100%;
                               min-width:650px;
                               table-layout:fixed;
                               border-collapse:collapse;
@@ -2078,7 +2078,7 @@ function plot31a_render_public_crop_costs( $crop_id ) {
 
             <div style="overflow-x:auto;">
 
-                <table style="width:100%;
+                <table class="plot31a-table plot31a-table--data" style="width:100%;
                               min-width:1000px;
                               table-layout:fixed;
                               border-collapse:collapse;
@@ -2175,7 +2175,7 @@ function plot31a_render_public_crop_costs( $crop_id ) {
 
                                                     <?php echo esc_html(
                                                         '£' .
-                                                        plot31a_expense_pence_to_amount(
+                                                        plot31a_expense_display_amount(
                                                             $record['estimated_pence']
                                                         )
                                                     ); ?>
@@ -2194,7 +2194,7 @@ function plot31a_render_public_crop_costs( $crop_id ) {
 
                                                     <?php echo esc_html(
                                                         '£' .
-                                                        plot31a_expense_pence_to_amount(
+                                                        plot31a_expense_display_amount(
                                                             $record['unreconciled_pence']
                                                         )
                                                     ); ?>

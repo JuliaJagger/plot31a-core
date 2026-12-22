@@ -1,0 +1,17 @@
+/* Plot31a data tables: align headings and values to the same left edge.
+   Scoped to our own markup, not WordPress core or other plugins. */
+table.plot31a-table--data > :is(thead, tbody, tfoot) > tr > :is(th, td),
+table.plot31a-table--data > tr > :is(th, td) {
+    text-align: left !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+}
+
+/* Form tables are already laid out by WordPress; only align their text. */
+table.plot31a-table--form > :is(thead, tbody, tfoot) > tr > :is(th, td),
+table.plot31a-table--form > tr > :is(th, td) {
+    text-align: left !important;
+}
+
+/* Timelines and month grids are graphical: keep their existing positioning,
+   including centred month labels and the width/padding of timeline cells. */

@@ -150,7 +150,7 @@ if ( ! plot31a_public_display_allowed() ) {
         'Total recorded expenditure' =>
             $summary['known_totals']
                 ? '£' .
-                    plot31a_expense_pence_to_amount(
+                    plot31a_expense_display_amount(
                         $summary['total_pence']
                     )
                 : 'Not recorded',
@@ -291,7 +291,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
                 <?php echo esc_html(
                     '£' .
-                    plot31a_expense_pence_to_amount(
+                    plot31a_expense_display_amount(
                         $summary['unreconciled_pence']
                     )
                 ); ?>
@@ -387,7 +387,7 @@ function plot31a_render_public_expense_categories(
 
                         <?php echo esc_html(
                             '£' .
-                            plot31a_expense_pence_to_amount(
+                            plot31a_expense_display_amount(
                                 $total
                             )
                         ); ?>
@@ -435,7 +435,7 @@ function plot31a_render_public_expense_categories(
 
                                     <?php echo esc_html(
                                         '£' .
-                                        plot31a_expense_pence_to_amount(
+                                        plot31a_expense_display_amount(
                                             $amount
                                         )
                                     ); ?>
@@ -492,7 +492,7 @@ function plot31a_render_public_expense_categories(
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $summary['unreconciled_pence']
                         )
                     ); ?>
@@ -687,7 +687,7 @@ function plot31a_render_public_expense_destinations(
 
                         <?php echo esc_html(
                             '£' .
-                            plot31a_expense_pence_to_amount(
+                            plot31a_expense_display_amount(
                                 $total
                             )
                         ); ?>
@@ -725,7 +725,7 @@ function plot31a_render_public_expense_destinations(
 
                                 <?php echo esc_html(
                                     '£' .
-                                    plot31a_expense_pence_to_amount(
+                                    plot31a_expense_display_amount(
                                         $group['total_pence']
                                     )
                                 ); ?>
@@ -771,7 +771,7 @@ function plot31a_render_public_expense_destinations(
 
                                 </summary>
 
-                                <table style="width:100%;
+                                <table class="plot31a-table plot31a-table--data" style="width:100%;
                                               border-collapse:collapse;
                                               margin-top:10px;
                                               font-size:0.9em;">
@@ -840,12 +840,11 @@ function plot31a_render_public_expense_destinations(
 
                                                 </td>
 
-                                                <td style="padding:8px;
-                                                           text-align:right;">
+                                                <td style="padding:8px;">
 
                                                     <?php echo esc_html(
                                                         '£' .
-                                                        plot31a_expense_pence_to_amount(
+                                                        plot31a_expense_display_amount(
                                                             $item['amount_pence']
                                                         )
                                                     ); ?>
@@ -878,7 +877,7 @@ function plot31a_render_public_expense_destinations(
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $estimated
                         )
                     ); ?>.
@@ -895,7 +894,7 @@ function plot31a_render_public_expense_destinations(
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $provisional
                         )
                     ); ?>.
@@ -1069,7 +1068,7 @@ function plot31a_render_public_expense_crop_comparison(
 
             <div style="overflow-x:auto;">
 
-                <table style="width:100%;
+                <table class="plot31a-table plot31a-table--data" style="width:100%;
                               min-width:1000px;
                               table-layout:fixed;
                               border-collapse:collapse;

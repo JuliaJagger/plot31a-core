@@ -199,7 +199,7 @@ function plot31a_render_transplant_workflow() {
 
                 <hr>
 
-                <table class="form-table">
+                <table class="plot31a-table plot31a-table--form form-table">
 
                     <tr>
 

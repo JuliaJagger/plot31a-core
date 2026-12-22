@@ -384,7 +384,7 @@ function plot31a_render_layout_editor() {
                     'plot31a_layout_' . $selected_id
                 ); ?>
 
-                <table class="form-table">
+                <table class="plot31a-table plot31a-table--form form-table">
 
                     <?php foreach ( array(
                         'x' => array( 'X position', $x, 0, 740 ),

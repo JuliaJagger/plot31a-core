@@ -131,6 +131,33 @@ function plot31a_expense_pence_to_amount( $pence ) {
 }
 
 /**
+ * Format stored pence for display in GBP (without the currency symbol).
+ * Keep the ungrouped converter for editable values and saving forms.
+ */
+function plot31a_expense_display_amount( $pence ) {
+
+    if ( '' === $pence || null === $pence ) {
+        return '';
+    }
+
+    $pence = (int) $pence;
+    $pounds = number_format(
+        abs( intdiv( $pence, 100 ) ),
+        0,
+        '.',
+        ','
+    );
+
+    return ( $pence < 0 ? '-' : '' ) . $pounds . '.' .
+        str_pad(
+            (string) abs( $pence % 100 ),
+            2,
+            '0',
+            STR_PAD_LEFT
+        );
+}
+
+/**
  * Register the Purchase Details box.
  */
 add_action(
@@ -186,7 +213,7 @@ function plot31a_render_purchase_details( $post ) {
 
     ?>
 
-    <table class="form-table">
+    <table class="plot31a-table plot31a-table--form form-table">
 
         <tr>
 
@@ -524,7 +551,7 @@ function plot31a_purchase_column_content(
         echo esc_html(
             '' !== $total
                 ? '£' .
-                    plot31a_expense_pence_to_amount( $total )
+                    plot31a_expense_display_amount( $total )
                 : 'Not recorded'
         );
 

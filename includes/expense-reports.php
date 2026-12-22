@@ -257,20 +257,20 @@ function plot31a_render_expenses_dashboard() {
         'Total recorded expenditure' =>
             $summary['known_totals']
                 ? '£' .
-                    plot31a_expense_pence_to_amount(
+                    plot31a_expense_display_amount(
                         $summary['total_pence']
                     )
                 : 'Not recorded',
 
         'Reconciled expenditure' =>
             '£' .
-            plot31a_expense_pence_to_amount(
+            plot31a_expense_display_amount(
                 $summary['reconciled_pence']
             ),
 
         'Awaiting reconciliation' =>
             '£' .
-            plot31a_expense_pence_to_amount(
+            plot31a_expense_display_amount(
                 $summary['unreconciled_pence']
             ),
 
@@ -500,7 +500,7 @@ function plot31a_render_expenses_dashboard() {
 
             <div style="overflow-x:auto;">
 
-                <table class="widefat striped">
+                <table class="plot31a-table plot31a-table--data widefat striped">
 
                     <thead>
 
@@ -572,7 +572,7 @@ function plot31a_render_expenses_dashboard() {
                                         $data['purchase_total']
                                             ? 'Unknown'
                                             : '£' .
-                                                plot31a_expense_pence_to_amount(
+                                                plot31a_expense_display_amount(
                                                     $data['purchase_total']
                                                 )
                                     ); ?>
@@ -592,7 +592,7 @@ function plot31a_render_expenses_dashboard() {
 
                                     <?php echo esc_html(
                                         '£' .
-                                        plot31a_expense_pence_to_amount(
+                                        plot31a_expense_display_amount(
                                             $record['allocation']
                                             ['allocated']
                                         )
@@ -768,7 +768,7 @@ function plot31a_render_expense_category_report(
 
                         <?php echo esc_html(
                             '£' .
-                            plot31a_expense_pence_to_amount(
+                            plot31a_expense_display_amount(
                                 $category['total_pence']
                             )
                         ); ?>
@@ -813,7 +813,7 @@ function plot31a_render_expense_category_report(
 
             <?php echo esc_html(
                 '£' .
-                plot31a_expense_pence_to_amount(
+                plot31a_expense_display_amount(
                     $total
                 )
             ); ?>
@@ -825,7 +825,7 @@ function plot31a_render_expense_category_report(
     <div style="overflow-x:auto;
                 margin-top:20px;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 
@@ -866,7 +866,7 @@ function plot31a_render_expense_category_report(
 
                             <?php echo esc_html(
                                 '£' .
-                                plot31a_expense_pence_to_amount(
+                                plot31a_expense_display_amount(
                                     $category['total_pence']
                                 )
                             ); ?>
@@ -1073,7 +1073,7 @@ function plot31a_render_expense_destination_report(
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 
@@ -1127,7 +1127,7 @@ function plot31a_render_expense_destination_report(
 
                                 <?php echo esc_html(
                                     '£' .
-                                    plot31a_expense_pence_to_amount(
+                                    plot31a_expense_display_amount(
                                         $destination[ $key ]
                                     )
                                 ); ?>
@@ -1159,7 +1159,7 @@ function plot31a_render_expense_destination_report(
 
                             <?php echo esc_html(
                                 '£' .
-                                plot31a_expense_pence_to_amount(
+                                plot31a_expense_display_amount(
                                     $totals[ $key ]
                                 )
                             ); ?>
@@ -1184,7 +1184,7 @@ function plot31a_render_expense_destination_report(
 
             <?php echo esc_html(
                 '£' .
-                plot31a_expense_pence_to_amount(
+                plot31a_expense_display_amount(
                     $totals['unreconciled_pence']
                 )
             ); ?>
@@ -1408,7 +1408,7 @@ function plot31a_render_expense_review_report(
 
     <?php else : ?>
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 
@@ -1459,7 +1459,7 @@ function plot31a_render_expense_review_report(
                                 $purchase['difference']
                                     ? 'Unknown'
                                     : '£' .
-                                        plot31a_expense_pence_to_amount(
+                                        plot31a_expense_display_amount(
                                             abs(
                                                 $purchase['difference']
                                             )
@@ -1494,7 +1494,7 @@ function plot31a_render_expense_review_report(
 
     <?php else : ?>
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 
@@ -1569,7 +1569,7 @@ function plot31a_render_expense_review_report(
                                             ? '-£'
                                             : '£'
                                       ) .
-                                      plot31a_expense_pence_to_amount(
+                                      plot31a_expense_display_amount(
                                           abs(
                                               $item['remaining']
                                           )
@@ -1791,7 +1791,7 @@ function plot31a_render_feature_expenses(
 
                     <?php echo esc_html(
                         '£' .
-                        plot31a_expense_pence_to_amount(
+                        plot31a_expense_display_amount(
                             $amount
                         )
                     ); ?>
@@ -1811,7 +1811,7 @@ function plot31a_render_feature_expenses(
 
             <?php echo esc_html(
                 '£' .
-                plot31a_expense_pence_to_amount(
+                plot31a_expense_display_amount(
                     $estimated
                 )
             ); ?>
@@ -1827,7 +1827,7 @@ function plot31a_render_feature_expenses(
 
             <?php echo esc_html(
                 '£' .
-                plot31a_expense_pence_to_amount(
+                plot31a_expense_display_amount(
                     $provisional
                 )
             ); ?>
@@ -1841,7 +1841,7 @@ function plot31a_render_feature_expenses(
 
     <h3>Expenditure by purpose</h3>
 
-    <table class="widefat striped">
+    <table class="plot31a-table plot31a-table--data widefat striped">
 
         <thead>
 
@@ -1866,7 +1866,7 @@ function plot31a_render_feature_expenses(
 
                         <?php echo esc_html(
                             '£' .
-                            plot31a_expense_pence_to_amount(
+                            plot31a_expense_display_amount(
                                 $totals[ $key ]
                             )
                         ); ?>
@@ -1885,7 +1885,7 @@ function plot31a_render_feature_expenses(
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat striped">
+        <table class="plot31a-table plot31a-table--data widefat striped">
 
             <thead>
 
@@ -1947,7 +1947,7 @@ function plot31a_render_feature_expenses(
 
                             <?php echo esc_html(
                                 '£' .
-                                plot31a_expense_pence_to_amount(
+                                plot31a_expense_display_amount(
                                     $record['amount_pence']
                                 )
                             ); ?>

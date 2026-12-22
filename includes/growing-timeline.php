@@ -683,7 +683,7 @@ if (
 
     <div style="overflow-x:auto;">
 
-        <table class="widefat"
+        <table class="plot31a-table plot31a-table--visual widefat"
                style="min-width:850px;
                       table-layout:fixed;">
 
@@ -1031,7 +1031,7 @@ if (
         This list includes all years.
     </p>
 
-    <table class="widefat striped">
+    <table class="plot31a-table plot31a-table--data widefat striped">
 
         <thead>
 

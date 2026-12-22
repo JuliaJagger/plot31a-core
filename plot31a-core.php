@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Plot31a Core
  * Description: Custom allotment management functionality for Plot31a.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Plot31a
  * Requires at least: 6.6
  * Requires PHP: 8.1
@@ -82,6 +82,23 @@ require_once __DIR__ . '/includes/planting-workflow.php';
 require_once __DIR__ . '/includes/transplant-workflow.php';
 require_once __DIR__ . '/includes/growing-planner.php';
 
+
+/**
+ * Shared table presentation for Plot31a tables only.
+ * Normal WordPress tables and graphical calendars retain their styling.
+ */
+function plot31a_enqueue_table_styles() {
+
+    wp_enqueue_style(
+        'plot31a-tables',
+        plugins_url( 'assets/css/tables.css', __FILE__ ),
+        array(),
+        '1.0.1'
+    );
+}
+
+add_action( 'admin_enqueue_scripts', 'plot31a_enqueue_table_styles' );
+add_action( 'wp_enqueue_scripts', 'plot31a_enqueue_table_styles' );
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 
