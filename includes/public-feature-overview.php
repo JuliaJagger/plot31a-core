@@ -268,9 +268,12 @@ if ( $map_url ) {
         <div style="display:flex;
                     flex-wrap:wrap;
                     align-items:flex-start;
-                    gap:30px;">
+                    gap:24px;
+                    max-width:1100px;">
 
-            <div style="flex:1 1 280px;">
+            <div style="flex:0 1 420px;
+                        max-width:100%;
+                        min-width:0;">
 
                 <?php if (
                     has_post_thumbnail( $feature_id )
@@ -282,7 +285,10 @@ if ( $map_url ) {
                         false,
                         array(
                             'style' =>
-                                'width:100%; height:auto;
+                                'display:block;
+                                 width:auto; height:auto;
+                                 max-width:100%;
+                                 max-height:360px;
                                  border-radius:12px;',
                         )
                     ); ?>
@@ -303,9 +309,10 @@ if ( $map_url ) {
 
             </div>
 
-            <div style="flex:1 1 340px;">
+            <div style="flex:1 1 340px;
+                        min-width:0;">
 
-                <h3>Feature details</h3>
+                <h3 style="margin-top:0;">Feature details</h3>
 
                 <table class="plot31a-table plot31a-table--data" style="width:100%;
                               border-collapse:collapse;">
@@ -428,6 +435,24 @@ if ( $map_url ) {
             </div>
 
         </div>
+
+        <?php if (
+            '' !== trim( $feature->post_content )
+        ) : ?>
+
+            <section style="max-width:1100px;
+                            margin-top:24px;
+                            overflow-wrap:anywhere;">
+
+                <h3>Feature notes</h3>
+
+                <?php echo wp_kses_post(
+                    wpautop( $feature->post_content )
+                ); ?>
+
+            </section>
+
+        <?php endif; ?>
 
         <?php
         plot31a_render_public_feature_expenses(
