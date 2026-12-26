@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Plot31a Core
  * Description: Custom allotment management functionality for Plot31a.
- * Version: 1.0.2
+ * Version: 1.2.4
  * Author: Plot31a
  * Requires at least: 6.6
  * Requires PHP: 8.1
@@ -54,6 +54,7 @@ function plot31a_public_display_allowed() {
 
 require_once __DIR__ . '/includes/setup.php';
 require_once __DIR__ . '/includes/plot-features.php';
+require_once __DIR__ . '/includes/map-scale.php';
 require_once __DIR__ . '/includes/plot-map.php';
 require_once __DIR__ . '/includes/public-plot-map.php';
 require_once __DIR__ . '/includes/equipment.php';

@@ -70,14 +70,14 @@ function plot31a_feature_fields() {
             'default' => 'unknown',
         ),
 
-        'length_inches' => array(
-            'label' => 'Length (inches)',
+        'length_cm' => array(
+            'label' => 'Length (cm)',
             'type' => 'number',
             'default' => '',
         ),
 
-        'width_inches' => array(
-            'label' => 'Width (inches)',
+        'width_cm' => array(
+            'label' => 'Width (cm)',
             'type' => 'number',
             'default' => '',
         ),
@@ -183,7 +183,7 @@ function plot31a_render_feature_metabox( $post ) {
     foreach ( plot31a_feature_fields() as $key => $field ) {
 
         $name = 'plot31a_' . $key;
-        $value = get_post_meta( $post->ID, '_' . $name, true );
+        $value = plot31a_feature_field_value( $post->ID, $key );
 
         echo '<tr><th scope="row">';
         echo '<label for="' . esc_attr( $name ) . '">';
@@ -211,7 +211,7 @@ function plot31a_render_feature_metabox( $post ) {
             echo ' value="' . esc_attr( $value ) . '"';
 
             if ( 'number' === $field['type'] ) {
-                echo ' min="0.01" step="0.01"';
+                echo ' min="1" step="1"';
             }
 
             echo '>';
@@ -284,7 +284,7 @@ function plot31a_save_feature( $post_id ) {
         } elseif ( 'number' === $field['type'] ) {
 
             if ( '' !== $value &&
-                 ( ! preg_match( '/^\d+(\.\d{1,2})?$/', $value ) ||
+                 ( ! preg_match( '/^\d+$/', $value ) ||
                    (float) $value <= 0 ) ) {
                 continue;
             }
@@ -359,20 +359,11 @@ function plot31a_feature_column_content( $column, $post_id ) {
     
     } elseif ( 'dimensions' === $column ) {
 
-        $length = get_post_meta(
-            $post_id,
-            '_plot31a_length_inches',
-            true
-        );
-
-        $width = get_post_meta(
-            $post_id,
-            '_plot31a_width_inches',
-            true
-        );
+        $length = plot31a_feature_measurement_cm( $post_id, 'length' );
+        $width = plot31a_feature_measurement_cm( $post_id, 'width' );
 
         if ( '' !== $length && '' !== $width ) {
-            echo esc_html( $length . ' × ' . $width . ' in' );
+            echo esc_html( $length . ' × ' . $width . ' cm' );
         } else {
             echo '—';
         }

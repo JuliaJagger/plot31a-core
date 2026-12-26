@@ -59,8 +59,8 @@ function plot31a_equipment_fields() {
             'label' => 'Cover size',
             'options' => array(
                 '' => 'Select a size',
-                '36x36' => '36 × 36 inches (Small)',
-                '72x36' => '72 × 36 inches (Standard)',
+                '36x36' => '91 × 91 cm (Small)',
+                '72x36' => '183 × 91 cm (Standard)',
             ),
         ),
         'material' => array(
@@ -91,28 +91,14 @@ function plot31a_equipment_fields() {
  */
 function plot31a_equipment_bed_size( $bed_id ) {
 
-    $length = get_post_meta(
-        $bed_id, '_plot31a_length_inches', true
-    );
-
-    $width = get_post_meta(
-        $bed_id, '_plot31a_width_inches', true
-    );
-
-    if ( '' === $length || '' === $width ) {
-        return '';
-    }
-
-    $dimensions = array( (float) $length, (float) $width );
+    $length = plot31a_feature_measurement_cm( $bed_id, 'length' );
+    $width = plot31a_feature_measurement_cm( $bed_id, 'width' );
+    if ( '' === $length || '' === $width ) return '';
+    $dimensions = array( (int) $length, (int) $width );
     sort( $dimensions );
-
-    if ( array( 36.0, 36.0 ) === $dimensions ) {
-        return '36x36';
-    }
-
-    if ( array( 36.0, 72.0 ) === $dimensions ) {
-        return '72x36';
-    }
+    // Keep stable cover IDs to preserve existing equipment assignments.
+    if ( array( 91, 91 ) === $dimensions ) return '36x36';
+    if ( array( 91, 183 ) === $dimensions ) return '72x36';
 
     return '';
 }
@@ -222,7 +208,7 @@ function plot31a_render_equipment_details( $post ) {
         $size = plot31a_equipment_bed_size( $bed->ID );
 
         $label = $bed->post_title . ' — ' .
-            ( $size ? $size . ' inches' : 'Size not confirmed' );
+            ( $size ? ( '36x36' === $size ? '91 × 91 cm' : '183 × 91 cm' ) : 'Size not confirmed / non-standard' );
 
         printf(
             '<option value="%d" %s>%s</option>',
@@ -584,14 +570,14 @@ function plot31a_render_cover_overlay(
 
     } else {
 
-        $spacing = 'bird_netting' === $material ? 12 : 6;
+        $spacing = 'bird_netting' === $material ? 30 : 15;
 
         printf(
             '<defs>
                 <pattern id="%s" width="%d" height="%d"
                     patternUnits="userSpaceOnUse">
                     <path d="M0 0 L%d %d M%d 0 L0 %d"
-                    stroke="#34594c" stroke-width="0.7"
+                    stroke="#34594c" stroke-width="1.8"
                     fill="none"/>
                 </pattern>
             </defs>',
@@ -609,12 +595,12 @@ function plot31a_render_cover_overlay(
     }
 
     printf(
-        '<rect x="%d" y="%d" width="%d" height="%d"
+        '<rect x="%.6F" y="%.6F" width="%d" height="%d"
                fill="%s" opacity="%s" pointer-events="none"/>',
-        $x + 2,
-        $y + 2,
-        max( 0, $width - 4 ),
-        max( 0, $height - 4 ),
+        $x + 5,
+        $y + 5,
+        max( 0, $width - 10 ),
+        max( 0, $height - 10 ),
         esc_attr( $fill ),
         esc_attr( $opacity )
     );

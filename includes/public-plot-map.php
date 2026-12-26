@@ -102,30 +102,14 @@ if ( ! isset( $views[$view] ) ) {
             continue;
         }
 
-        $rect = get_post_meta(
-            $feature->ID,
-            '_plot31a_map_rect',
-            true
-        );
-
-        if ( ! is_array( $rect ) ||
-             count( $rect ) !== 4 ) {
-            continue;
-        }
-
-        $rect = array_map(
-            'absint',
-            array_values( $rect )
-        );
-
-        if ( ! $rect[2] || ! $rect[3] ) {
-            continue;
-        }
+        $geometry = plot31a_scale_geometry( $feature->ID );
+        if ( ! $geometry ) continue;
 
         $mapped[] = array(
             'feature' => $feature,
             'summary' => $summary,
-            'rect'    => $rect,
+            'rect'    => $geometry['rect'],
+            'geometry' => $geometry,
         );
     }
 
@@ -178,9 +162,11 @@ if ( ! isset( $views[$view] ) ) {
     <?php endforeach; ?>
 
 </nav>
+        <p style="text-align:center;font-size:.9em;">Plot: <?php echo esc_html( plot31a_scale_metres( 1800 ) . ' × ' . plot31a_scale_metres( 570 ) ); ?>.
+            Positions and features without measurements may be approximate.</p>
         <div style="overflow-x:auto;">
 
-            <svg viewBox="0 0 750 220"
+            <svg viewBox="<?php echo esc_attr( plot31a_scale_viewbox() ); ?>"
                  xmlns="http://www.w3.org/2000/svg"
                  aria-label="<?php echo esc_attr(
     'Plot31a ' . $views[$view] . ' map'
@@ -188,10 +174,7 @@ if ( ! isset( $views[$view] ) ) {
                  style="display:block; width:100%;
                         min-width:600px; height:auto;">
 
-                <rect x="0" y="0"
-                      width="750" height="220"
-                      fill="#afd38c"
-                      stroke="#6c8252"/>
+                <?php plot31a_scale_background(); ?>
 
                 <?php foreach ( $mapped as $item ) :
 
@@ -230,7 +213,7 @@ if ( ! isset( $views[$view] ) ) {
        style="cursor:pointer;">
 
 <?php endif; ?>
-                    <g>
+                    <g transform="<?php echo esc_attr( plot31a_scale_transform( $item['geometry'] ) ); ?>">
 
                         <title>
                             <?php echo esc_html(
@@ -247,9 +230,10 @@ if ( ! isset( $views[$view] ) ) {
                             fill="<?php echo esc_attr( $fill ); ?>"
                             stroke="<?php echo esc_attr( $stroke ); ?>"
                             stroke-width="<?php
-                                echo $summary['repair'] ? '5' : '1';
+                                echo $summary['repair'] ? '12.5' : '2.5';
                             ?>"
-                            rx="3"/>
+                            <?php if ( $item['geometry']['estimated'] ) echo 'stroke-dasharray="8 5"'; ?>
+                            rx="7.5"/>
 
                         <?php
 
@@ -273,11 +257,14 @@ if ( ! isset( $views[$view] ) ) {
                             $y,
                             $width,
                             $height,
-                            $summary['short']
+                            $summary['short'],
+                            '',
+                            $item['geometry']['rotation']
                         );
 
                         ?>
 
+                        <?php plot31a_render_feature_openings( $feature->ID, $x, $y, $width, $height ); ?>
                     </g>
 <?php if (
     $feature_page_url &&
@@ -289,6 +276,7 @@ if ( ! isset( $views[$view] ) ) {
 <?php endif; ?>
                 <?php endforeach; ?>
 
+                <?php plot31a_scale_annotations(); ?>
             </svg>
 
         </div>
@@ -302,12 +290,13 @@ wp_enqueue_script(
         dirname( __DIR__ ) . '/plot31a-core.php'
     ),
     array(),
-    '1.0.0',
+    '1.2.0',
     true
 );
 
 ?>
 
+        <p style="font-size:.9em;">Blue dashed edge = feature entrance or opening. Dashed feature outline = needs measurements.</p>
         <h3>
     <?php echo esc_html( $views[$view] ); ?> legend
 </h3>

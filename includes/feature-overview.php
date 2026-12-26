@@ -237,11 +237,7 @@ function plot31a_render_feature_overview() {
                                 $fields as $key => $field
                             ) :
 
-                                $value = get_post_meta(
-                                    $feature_id,
-                                    '_plot31a_' . $key,
-                                    true
-                                );
+                                $value = plot31a_feature_field_value( $feature_id, $key );
 
                                 if (
                                     isset( $field['options'] )

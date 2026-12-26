@@ -53,23 +53,7 @@ function plot31a_public_get_feature( $feature_id ) {
         return null;
     }
 
-    $rect = get_post_meta(
-        $feature_id,
-        '_plot31a_map_rect',
-        true
-    );
-
-    if ( ! is_array( $rect ) ||
-         count( $rect ) !== 4 ) {
-        return null;
-    }
-
-    $rect = array_map(
-        'absint',
-        array_values( $rect )
-    );
-
-    if ( ! $rect[2] || ! $rect[3] ) {
+    if ( ! plot31a_scale_rect( $feature_id ) ) {
         return null;
     }
 
@@ -224,8 +208,8 @@ if ( $map_url ) {
         'intended_feature_type',
         'construction_status',
         'physical_condition',
-        'length_inches',
-        'width_inches',
+        'length_cm',
+        'width_cm',
         'completion_date',
     );
 
@@ -329,11 +313,7 @@ if ( $map_url ) {
 
                             $field = $fields[$key];
 
-                            $value = get_post_meta(
-                                $feature_id,
-                                '_plot31a_' . $key,
-                                true
-                            );
+                            $value = plot31a_feature_field_value( $feature_id, $key );
 
                             if ( isset( $field['options'] ) ) {
 

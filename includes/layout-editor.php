@@ -1,592 +1,195 @@
 <?php
-/**
- * Plot31a - Visual plot layout editor.
- */
-
+/** Plot31a metric visual layout editor. */
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Register the layout editor menu.
- */
 add_action( 'admin_menu', 'plot31a_register_layout_menu', 21 );
-
 function plot31a_register_layout_menu() {
-
-    add_submenu_page(
-        'plot31a-dashboard',
-        'Layout Editor',
-        'Layout Editor',
-        'manage_options',
-        'plot31a-layout',
-        'plot31a_render_layout_editor'
-    );
+    add_submenu_page( 'plot31a-dashboard', 'Layout Editor', 'Layout Editor',
+        'manage_options', 'plot31a-layout', 'plot31a_render_layout_editor' );
 }
 
-/**
- * Save or remove a feature's map position.
- */
-add_action(
-    'admin_post_plot31a_save_layout',
-    'plot31a_save_layout'
-);
-
-function plot31a_save_layout() {
-
-    if ( ! current_user_can( 'manage_options' ) ||
-         'POST' !== $_SERVER['REQUEST_METHOD'] ) {
-        wp_die( 'Access denied.' );
-    }
-
-    $feature_id = isset( $_POST['feature_id'] ) &&
-        is_string( $_POST['feature_id'] )
-        ? absint( $_POST['feature_id'] )
-        : 0;
-
-    if ( 'plot31a_feature' !== get_post_type( $feature_id ) ||
-         'publish' !== get_post_status( $feature_id ) ||
-         ! current_user_can( 'edit_post', $feature_id ) ) {
-        wp_die( 'Invalid feature.' );
-    }
-
-    check_admin_referer( 'plot31a_layout_' . $feature_id );
-
-    $return_url = add_query_arg(
-        'feature_id',
-        $feature_id,
-        admin_url( 'admin.php?page=plot31a-layout' )
-    );
-
-    $action = isset( $_POST['layout_action'] ) &&
-        is_string( $_POST['layout_action'] )
-        ? sanitize_key( wp_unslash( $_POST['layout_action'] ) )
-        : '';
-
-    $result = 'error';
-
-    if ( 'remove' === $action ) {
-
-        // Preserve the record and prevent automatic repositioning.
-        update_post_meta(
-            $feature_id,
-            '_plot31a_map_rect',
-            array()
-        );
-
-        $result = 'removed';
-
-    } elseif ( 'save' === $action ) {
-
-        $rect = array();
-
-        foreach ( array( 'x', 'y', 'width', 'height' ) as $key ) {
-
-            if ( ! isset( $_POST[ $key ] ) ||
-                 ! is_string( $_POST[ $key ] ) ||
-                 ! ctype_digit(
-                     wp_unslash( $_POST[ $key ] )
-                 ) ) {
-
-                wp_safe_redirect(
-                    add_query_arg(
-                        'layout_result', 'error', $return_url
-                    )
-                );
-                exit;
-            }
-
-            $rect[] = absint( $_POST[ $key ] );
-        }
-
-        list( $x, $y, $width, $height ) = $rect;
-
-        if (
-            $x <= 750 &&
-            $y <= 220 &&
-            $width >= 10 &&
-            $height >= 10 &&
-            $width <= 750 &&
-            $height <= 220 &&
-            $x + $width <= 750 &&
-            $y + $height <= 220
-        ) {
-
-            update_post_meta(
-                $feature_id,
-                '_plot31a_map_rect',
-                $rect
-            );
-
-            $result = 'saved';
-        }
-    }
-
-    wp_safe_redirect(
-        add_query_arg(
-            'layout_result',
-            $result,
-            $return_url
-        )
-    );
-
+function plot31a_layout_integer( $v, $max = 1800 ) {
+    if ( ! is_int( $v ) && ( ! is_string( $v ) || ! ctype_digit( $v ) || strlen( $v ) > 4 ) ) return null;
+    $v = (int) $v;
+    return $v >= 0 && $v <= $max ? $v : null;
+}
+function plot31a_layout_redirect( $result ) {
+    wp_safe_redirect( add_query_arg( 'layout_result', $result, admin_url( 'admin.php?page=plot31a-layout' ) ) );
     exit;
 }
 
-/**
- * Render the visual layout editor.
- */
-function plot31a_render_layout_editor() {
-
-    if ( ! current_user_can( 'manage_options' ) ) {
-        wp_die( 'Access denied.' );
-    }
-
-    $features = plot31a_map_get_features();
-
-    $selected_id = isset( $_GET['feature_id'] ) &&
-        is_string( $_GET['feature_id'] )
-        ? absint( $_GET['feature_id'] )
-        : 0;
-
-    $selected_feature = null;
-
-    foreach ( $features as $feature ) {
-
-        if ( $feature->ID === $selected_id ) {
-            $selected_feature = $feature;
-            break;
+add_action( 'admin_post_plot31a_save_layout', 'plot31a_save_layout' );
+function plot31a_save_layout() {
+    if ( ! current_user_can( 'manage_options' ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) wp_die( 'Access denied.' );
+    check_admin_referer( 'plot31a_save_layout' );
+    $raw = $_POST['layout_changes'] ?? '';
+    $changes = is_string( $raw ) ? json_decode( wp_unslash( $raw ), true ) : null;
+    if ( ! is_array( $changes ) || count( $changes ) > 1000 ) plot31a_layout_redirect( 'error' );
+    // Validate the entire batch before writing any records.
+    $validated = array();
+    foreach ( $changes as $change ) {
+        if ( ! is_array( $change ) ) plot31a_layout_redirect( 'error' );
+        $id = absint( $change['id'] ?? 0 );
+        if ( ! $id || isset( $validated[$id] ) || 'plot31a_feature' !== get_post_type( $id ) ||
+            'publish' !== get_post_status( $id ) || ! current_user_can( 'edit_post', $id ) ||
+            'home' === get_post_meta( $id, '_plot31a_feature_type', true ) ) plot31a_layout_redirect( 'error' );
+        if ( true === ( $change['removed'] ?? false ) ) {
+            $validated[$id] = array( 'removed' => true );
+            continue;
         }
+        $size = plot31a_scale_measured_size( $id );
+        $confirm = ! $size && true === ( $change['confirm'] ?? false );
+        $w = $size ? $size[0] : plot31a_layout_integer( $change['w'] ?? null );
+        $h = $size ? $size[1] : plot31a_layout_integer( $change['h'] ?? null );
+        $x = plot31a_layout_integer( $change['x'] ?? null );
+        $y = plot31a_layout_integer( $change['y'] ?? null, 570 );
+        $a = plot31a_layout_integer( $change['angle'] ?? null, 359 );
+        if ( null === $x || null === $y || null === $a || ! $w || ! $h ) plot31a_layout_redirect( 'error' );
+        $rect = array( $x, $y, $w, $h );
+        if ( plot31a_scale_fit( $rect, $a ) !== $rect ) plot31a_layout_redirect( 'error' );
+        $openings = $change['openings'] ?? null;
+        if ( ! is_array( $openings ) || count( $openings ) > 4 ) plot31a_layout_redirect( 'error' );
+        foreach ( $openings as $opening ) if ( ! plot31a_opening_valid( $opening, $w, $h ) ) plot31a_layout_redirect( 'error' );
+        $validated[$id] = array( 'removed' => false, 'rect' => array_merge( $rect, array( $a ) ),
+            'confirm' => $confirm, 'openings' => array_values( $openings ) );
     }
+    foreach ( $validated as $id => $change ) {
+        $rect = $change['removed'] ? array() : $change['rect'];
+        if ( ! $change['removed'] ) {
+            if ( $change['confirm'] ) {
+                update_post_meta( $id, '_plot31a_length_cm', (string) $rect[2] );
+                update_post_meta( $id, '_plot31a_width_cm', (string) $rect[3] );
+            }
+            update_post_meta( $id, '_plot31a_metric_openings', $change['openings'] );
+        }
+        update_post_meta( $id, '_plot31a_metric_rect', $rect );
+    }
+    plot31a_layout_redirect( 'saved' );
+}
 
+add_action( 'admin_post_plot31a_save_surfaces', 'plot31a_save_surfaces' );
+function plot31a_save_surfaces() {
+    if ( ! current_user_can( 'manage_options' ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) wp_die( 'Access denied.' );
+    check_admin_referer( 'plot31a_save_surfaces' );
+    $s = array();
+    foreach ( array_keys( plot31a_scale_surfaces() ) as $key ) {
+        $s[$key] = plot31a_layout_integer( $_POST[$key] ?? null );
+        if ( null === $s[$key] ) plot31a_layout_redirect( 'error' );
+    }
+    if ( $s['pave_w'] < 1 || $s['pave_h'] < 1 || $s['gate_w'] < 1 || $s['gate2_w'] < 1 ||
+        $s['pave_x'] + $s['pave_w'] > 1800 || $s['pave_y'] + $s['pave_h'] > 570 ||
+        $s['gate_x'] + $s['gate_w'] > 1800 || $s['gate2_centre'] - $s['gate2_w']/2 < 0 ||
+        $s['gate2_centre'] + $s['gate2_w']/2 > 570 ) plot31a_layout_redirect( 'error' );
+    $swings = plot31a_gate_swings();
+    foreach ( $swings as $key => $value ) {
+        $chosen = $_POST[$key] ?? $value;
+        $allowed = str_ends_with( $key, '_hinge' ) ? array( 'start', 'end' ) : ( str_ends_with( $key, '_angle' ) ? array( '90', '180' ) : array( 'inward', 'outward', 'both', 'none' ) );
+        if ( ! in_array( $chosen, $allowed, true ) ) plot31a_layout_redirect( 'error' );
+        $swings[$key] = $chosen;
+    }
+    update_option( 'plot31a_metric_surfaces', $s, false );
+    update_option( 'plot31a_gate_swings', $swings, false );
+    plot31a_layout_redirect( 'surfaces' );
+}
+
+function plot31a_render_layout_editor() {
+    if ( ! current_user_can( 'manage_options' ) ) wp_die( 'Access denied.' );
+    $data = array();
+    foreach ( plot31a_map_get_features() as $feature ) {
+        $id = $feature->ID;
+        if ( 'home' === get_post_meta( $id, '_plot31a_feature_type', true ) || ! current_user_can( 'edit_post', $id ) ) continue;
+        $g = plot31a_scale_geometry( $id );
+        $size = plot31a_scale_measured_size( $id );
+        $pos = $g ? $g['position'] : array( 0, 0, (int) ( plot31a_feature_measurement_cm( $id, 'length' ) ?: 183 ), (int) ( plot31a_feature_measurement_cm( $id, 'width' ) ?: 91 ) );
+        $data[] = array( 'id' => (int) $id, 'name' => $feature->post_title, 'x' => $pos[0], 'y' => $pos[1],
+            'w' => $pos[2], 'h' => $pos[3], 'angle' => $g ? $g['rotation'] : 0,
+            'measured' => (bool) $size, 'placed' => (bool) $g,
+            'hidden' => ! plot31a_map_feature_is_visible( $id ), 'confirmed' => $g && $g['confirmed'],
+            'openings' => plot31a_feature_openings( $id ), 'editUrl' => get_edit_post_link( $id, 'raw' ) );
+    }
+    $initial = isset( $_GET['feature_id'] ) && is_string( $_GET['feature_id'] ) ? absint( $_GET['feature_id'] ) : 0;
+    $messages = array( 'saved' => 'Layout changes saved.', 'surfaces' => 'Paving and gates saved.',
+        'error' => 'Nothing saved: check the plot boundaries, measurements and openings, then try again.' );
+    $result = isset( $_GET['layout_result'] ) && is_string( $_GET['layout_result'] ) ? sanitize_key( $_GET['layout_result'] ) : '';
     ?>
     <div class="wrap">
-
-        <h1>Plot31a - Layout Editor</h1>
-
-        <p>
-            Select a feature, drag or resize it,
-            and save its map position.
-        </p>
-
-        <?php
-        $result = isset( $_GET['layout_result'] ) &&
-            is_string( $_GET['layout_result'] )
-            ? sanitize_key( $_GET['layout_result'] )
-            : '';
-
-        $messages = array(
-            'saved' => 'Feature map position saved.',
-            'removed' => 'Feature removed from the map. Its record has been preserved.',
-            'error' => 'Position not saved. Check the drawing boundaries.',
-        );
-
-        if ( isset( $messages[ $result ] ) ) :
-
-            $class = 'error' === $result
-                ? 'notice-error'
-                : 'notice-success';
-
-            ?>
-
-            <div class="notice <?php echo esc_attr( $class ); ?>
-                        is-dismissible">
-                <p><?php echo esc_html( $messages[ $result ] ); ?></p>
-            </div>
-
+        <h1>Plot31a – Layout Editor</h1>
+        <p>18 m × 5.7 m. Drag any feature directly on the map. Click an unmeasured feature and drag its blue corner handles to resize it. Click any feature to edit its rotation or openings. Save all layout changes when you are finished.</p>
+        <?php if ( isset( $messages[$result] ) ) : ?>
+            <div class="notice <?php echo 'error' === $result ? 'notice-error' : 'notice-success'; ?> is-dismissible"><p><?php echo esc_html( $messages[$result] ); ?></p></div>
         <?php endif; ?>
-
-        <form method="get"
-              action="<?php echo esc_url(
-                  admin_url( 'admin.php' )
-              ); ?>">
-
-            <input type="hidden" name="page"
-                   value="plot31a-layout">
-
-            <label for="feature_id">Select feature:</label>
-
-            <select name="feature_id" id="feature_id">
-
-                <option value="0">Choose a feature</option>
-
-                <?php foreach ( $features as $feature ) :
-
-                    $position = get_post_meta(
-                        $feature->ID,
-                        '_plot31a_map_rect',
-                        true
-                    );
-
-                    $label = $feature->post_title;
-
-                    if ( ! is_array( $position ) ||
-                         count( $position ) !== 4 ) {
-                        $label .= ' (Unpositioned)';
-                    }
-
-                    ?>
-
-                    <option
-                        value="<?php echo esc_attr( $feature->ID ); ?>"
-                        <?php selected( $selected_id, $feature->ID ); ?>>
-
-                        <?php echo esc_html( $label ); ?>
-
-                    </option>
-
-                <?php endforeach; ?>
-
-            </select>
-
-            <?php submit_button(
-                'Edit position',
-                'secondary',
-                'submit',
-                false
-            ); ?>
-
+        <p><label for="plot31a-feature-select">Find or add a feature:</label>
+            <select id="plot31a-feature-select"><option value="">Choose a feature</option></select>
+            <button id="plot31a-add-feature" type="button" class="button" hidden>Add to map</button>
+            &nbsp;<label><input id="plot31a-show-grid" type="checkbox" checked> Show 25 cm grid (black lines every metre)</label></p>
+        <div style="max-width:1300px;background:white;padding:12px;border:1px solid #ddd;overflow-x:auto">
+            <svg id="plot31a-editor-svg" viewBox="<?php echo esc_attr( plot31a_scale_viewbox() ); ?>" xmlns="http://www.w3.org/2000/svg" aria-label="Plot layout editor" style="width:100%;min-width:700px;height:auto;touch-action:none;user-select:none">
+                <?php plot31a_scale_background( true ); ?>
+                <g id="plot31a-editor-features"></g>
+                <?php plot31a_scale_annotations(); ?>
+            </svg>
+        </div>
+        <form id="plot31a-layout-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+            <input type="hidden" name="action" value="plot31a_save_layout">
+            <?php wp_nonce_field( 'plot31a_save_layout' ); ?>
+            <input type="hidden" id="plot31a-layout-changes" name="layout_changes" value="[]">
+            <p><button id="plot31a-save-layout" class="button button-primary" type="submit" disabled>Save all layout changes</button>
+            <button id="plot31a-reset-layout" class="button" type="button" disabled>Discard unsaved changes</button>
+            <span id="plot31a-layout-status" role="status"></span></p>
         </form>
-
-        <?php if ( $selected_feature ) :
-
-            $rect = get_post_meta(
-                $selected_id,
-                '_plot31a_map_rect',
-                true
-            );
-
-            $positioned = is_array( $rect ) &&
-                count( $rect ) === 4;
-
-            if ( ! $positioned ) {
-                $rect = array( 20, 20, 79, 36 );
-            }
-
-            list( $x, $y, $width, $height ) =
-                array_map( 'absint', array_values( $rect ) );
-
-            ?>
-
-            <h2><?php echo esc_html(
-                $selected_feature->post_title
-            ); ?></h2>
-
-            <?php if ( ! $positioned ) : ?>
-                <p>
-                    This feature has no saved position.
-                    Move the blue rectangle to its intended location.
-                </p>
-            <?php endif; ?>
-
-            <div style="max-width:1100px; margin:20px 0;
-                        background:#fff; padding:16px;
-                        border:1px solid #ddd;">
-
-                <svg id="plot31a-editor-svg"
-                     viewBox="0 0 750 220"
-                     xmlns="http://www.w3.org/2000/svg"
-                     aria-label="Plot layout editing area"
-                     style="width:100%; height:auto;
-                            touch-action:none; user-select:none;">
-
-                    <rect x="0" y="0" width="750" height="220"
-                          fill="#afd38c" stroke="#6c8252"/>
-
-                    <?php foreach ( $features as $feature ) :
-
-                        if ( $feature->ID === $selected_id ) {
-                            continue;
-                        }
-
-                        $position = get_post_meta(
-                            $feature->ID,
-                            '_plot31a_map_rect',
-                            true
-                        );
-
-                        if ( ! is_array( $position ) ||
-                             count( $position ) !== 4 ) {
-                            continue;
-                        }
-
-                        list( $fx, $fy, $fw, $fh ) =
-                            array_map(
-                                'absint',
-                                array_values( $position )
-                            );
-
-                        ?>
-
-                        <rect
-                            x="<?php echo esc_attr( $fx ); ?>"
-                            y="<?php echo esc_attr( $fy ); ?>"
-                            width="<?php echo esc_attr( $fw ); ?>"
-                            height="<?php echo esc_attr( $fh ); ?>"
-                            rx="2" fill="#eeeae0" stroke="#777"/>
-
-                        <text
-                            x="<?php echo esc_attr( $fx + $fw / 2 ); ?>"
-                            y="<?php echo esc_attr( $fy + $fh / 2 + 3 ); ?>"
-                            text-anchor="middle"
-                            font-size="<?php echo $fw < 50 ? '8' : '10'; ?>">
-
-                            <?php echo esc_html( $feature->post_title ); ?>
-
-                        </text>
-
-                    <?php endforeach; ?>
-
-                    <!-- Movable selected feature. -->
-                    <rect id="plot31a-selected-rect"
-                          fill="#b7d5f5" stroke="#2271b1"
-                          stroke-width="2" rx="2"
-                          style="cursor:move;"/>
-
-                    <text id="plot31a-selected-label"
-                          text-anchor="middle"
-                          font-size="10"
-                          fill="#174a7c"
-                          pointer-events="none">
-
-                        <?php echo esc_html(
-                            $selected_feature->post_title
-                        ); ?>
-
-                    </text>
-
-                    <!-- Resize handle. -->
-                    <rect id="plot31a-resize-handle"
-                          width="8" height="8"
-                          fill="#2271b1" stroke="white"
-                          style="cursor:nwse-resize;"/>
-
-                </svg>
-
-            </div>
-
-            <p>
-                Drag the blue rectangle to move the feature.
-                Drag its bottom-right handle to resize it.
-                Alternatively, edit the numbers below.
-            </p>
-
-            <form method="post"
-                  action="<?php echo esc_url(
-                      admin_url( 'admin-post.php' )
-                  ); ?>">
-
-                <input type="hidden" name="action"
-                       value="plot31a_save_layout">
-
-                <input type="hidden" name="feature_id"
-                       value="<?php echo esc_attr( $selected_id ); ?>">
-
-                <?php wp_nonce_field(
-                    'plot31a_layout_' . $selected_id
-                ); ?>
-
+        <p id="plot31a-layout-warning" role="alert" style="color:#a33124;font-weight:600"></p>
+        <div id="plot31a-feature-panel" hidden style="max-width:850px">
+            <h2 id="plot31a-feature-name"></h2>
+            <p id="plot31a-measurement-status"></p>
+            <table class="plot31a-table plot31a-table--form form-table">
+                <?php foreach ( array( 'x' => 'Distance from left', 'y' => 'Distance from top', 'w' => 'Length / footprint', 'h' => 'Width / footprint' ) as $key => $label ) : ?>
+                <tr><th scope="row"><label for="plot31a-field-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th><td><input id="plot31a-field-<?php echo esc_attr( $key ); ?>" type="number" min="0" max="1800" step="1" style="width:7em"> cm</td></tr>
+                <?php endforeach; ?>
+                <tr><th scope="row"><label for="plot31a-field-angle">Rotation</label></th><td><input id="plot31a-field-angle" type="number" min="0" max="359" step="1" style="width:6em">° <input id="plot31a-angle-slider" aria-label="Rotation in degrees" type="range" min="0" max="359" step="1"></td></tr>
+            </table>
+            <p id="plot31a-confirm-row"><label><input id="plot31a-confirm-size" type="checkbox"> Save the footprint as the actual measured dimensions (optional).</label></p>
+            <p><a id="plot31a-edit-feature" href="#">Edit feature record</a></p>
+            <details id="plot31a-opening-details" open>
+                <summary><strong>Doors, gates and openings</strong></summary>
+                <p>Choose the side, distance from the start of that edge (offset) and opening width in centimetres. The opening is previewed on the map as a blue dashed line with end bars. Choose the side as it appears on the map now. For diagonal features, the nearest direction is used. Offsets start from the visible left on top/bottom edges, or from the visible top on left/right edges. Doors stay attached to their physical edge when the feature rotates. Choose the hinge at the start (visible left/top) or end (visible right/bottom) of the opening. Choose a 90° or 180° swing, Both ways (90° each), or No swing for sliding doors or open access. Inward and start are defaults, not confirmed measurements. Leave unused side rows as None. Save all layout changes when finished.</p>
+                <table class="widefat striped"><thead><tr><th>Side</th><th>Offset (cm)</th><th>Opening width (cm)</th><th>Hinge</th><th>Swing</th><th>Angle</th></tr></thead><tbody>
+                <?php for ( $i = 0; $i < 4; $i++ ) : ?>
+                    <tr><td><select class="plot31a-opening-edge" aria-label="Opening <?php echo $i + 1; ?> side"><option value="">None</option><option value="top">Top</option><option value="right">Right</option><option value="bottom">Bottom</option><option value="left">Left</option></select></td>
+                    <td><input class="plot31a-opening-offset" aria-label="Opening <?php echo $i + 1; ?> offset" type="number" min="0" max="1800" step="1" style="width:7em"></td>
+                    <td><input class="plot31a-opening-width" aria-label="Opening <?php echo $i + 1; ?> width" type="number" min="1" max="1800" step="1" style="width:7em"></td>
+                    <td><select class="plot31a-opening-hinge" aria-label="Opening <?php echo $i + 1; ?> hinge"><option value="start">Start</option><option value="end">End</option></select></td>
+                    <td><select class="plot31a-opening-swing" aria-label="Opening <?php echo $i + 1; ?> swing"><option value="inward">Inward</option><option value="outward">Outward</option><option value="both">Both ways (90° each)</option><option value="none">No swing</option></select></td><td><select class="plot31a-opening-angle" aria-label="Opening <?php echo $i + 1; ?> swing angle"><option value="90">90°</option><option value="180">180°</option></select></td></tr>
+                <?php endfor; ?>
+                </tbody></table>
+            </details>
+            <p><button id="plot31a-remove-feature" type="button" class="button">Remove from map</button></p>
+        </div>
+        <details style="margin-top:24px;max-width:760px">
+            <summary><strong>Paving and entrance gates</strong></summary>
+            <p>All measurements are in centimetres. Gate 2 is measured to the centre of its opening from the top of the right boundary. Moving paving does not move features. Both ways always shows 90° in each direction; No swing hides the arc.</p>
+            <form id="plot31a-surfaces-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+                <input type="hidden" name="action" value="plot31a_save_surfaces">
+                <?php wp_nonce_field( 'plot31a_save_surfaces' ); ?>
                 <table class="plot31a-table plot31a-table--form form-table">
-
-                    <?php foreach ( array(
-                        'x' => array( 'X position', $x, 0, 740 ),
-                        'y' => array( 'Y position', $y, 0, 210 ),
-                        'width' => array( 'Width', $width, 10, 750 ),
-                        'height' => array( 'Height', $height, 10, 220 ),
-                    ) as $key => $field ) : ?>
-
-                    <tr>
-                        <th>
-                            <label for="layout-<?php echo esc_attr( $key ); ?>">
-                                <?php echo esc_html( $field[0] ); ?>
-                            </label>
-                        </th>
-                        <td>
-                            <input type="number"
-                                   id="layout-<?php echo esc_attr( $key ); ?>"
-                                   name="<?php echo esc_attr( $key ); ?>"
-                                   value="<?php echo esc_attr( $field[1] ); ?>"
-                                   min="<?php echo esc_attr( $field[2] ); ?>"
-                                   max="<?php echo esc_attr( $field[3] ); ?>"
-                                   step="1"
-                                   required>
-                        </td>
-                    </tr>
-
+                    <?php $s = plot31a_scale_surfaces();
+                    foreach ( array( 'pave_x' => 'Paving from left', 'pave_y' => 'Paving from top', 'pave_w' => 'Paving width (left to right)', 'pave_h' => 'Paving depth (top to bottom)', 'gate_x' => 'Gate 1 from left', 'gate_w' => 'Gate 1 opening', 'gate2_centre' => 'Gate 2 centre from top', 'gate2_w' => 'Gate 2 opening' ) as $key => $label ) : ?>
+                        <tr><th scope="row"><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th><td><input name="<?php echo esc_attr( $key ); ?>" id="<?php echo esc_attr( $key ); ?>" type="number" min="0" max="1800" step="1" required value="<?php echo esc_attr( $s[$key] ); ?>" style="width:7em"> cm</td></tr>
+                    <?php endforeach;
+                    $swings = plot31a_gate_swings();
+                    foreach ( array( 'gate1_hinge' => 'Gate 1 hinge', 'gate1_swing' => 'Gate 1 swing', 'gate1_angle' => 'Gate 1 swing angle', 'gate2_hinge' => 'Gate 2 hinge', 'gate2_swing' => 'Gate 2 swing', 'gate2_angle' => 'Gate 2 swing angle' ) as $key => $label ) :
+                        $choices = str_ends_with( $key, '_hinge' )
+                            ? ( 'gate1_hinge' === $key ? array( 'start' => 'Left', 'end' => 'Right' ) : array( 'start' => 'Top', 'end' => 'Bottom' ) )
+                            : ( str_ends_with( $key, '_angle' ) ? array( '90' => '90°', '180' => '180°' ) : array( 'inward' => 'Inward', 'outward' => 'Outward', 'both' => 'Both ways (90° each)', 'none' => 'No swing' ) ); ?>
+                        <tr><th scope="row"><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th><td><select name="<?php echo esc_attr( $key ); ?>" id="<?php echo esc_attr( $key ); ?>">
+                        <?php foreach ( $choices as $value => $name ) : ?><option value="<?php echo esc_attr( $value ); ?>" <?php selected( $swings[$key], $value ); ?>><?php echo esc_html( $name ); ?></option><?php endforeach; ?>
+                        </select></td></tr>
                     <?php endforeach; ?>
-
                 </table>
-
-                <button type="submit"
-                        name="layout_action"
-                        value="save"
-                        class="button button-primary">
-                    Save position
-                </button>
-
-                <button type="submit"
-                        name="layout_action"
-                        value="remove"
-                        formnovalidate
-                        class="button">
-                    Remove from map
-                </button>
-
+                <?php submit_button( 'Save paving and gates' ); ?>
             </form>
-
-            <script>
-            (function () {
-
-                const svg = document.getElementById('plot31a-editor-svg');
-                const rect = document.getElementById('plot31a-selected-rect');
-                const handle = document.getElementById('plot31a-resize-handle');
-                const label = document.getElementById('plot31a-selected-label');
-
-                const inputs = {};
-
-                ['x', 'y', 'width', 'height'].forEach(function (key) {
-                    inputs[key] = document.getElementById('layout-' + key);
-                });
-
-                const state = {
-                    x: Number(inputs.x.value),
-                    y: Number(inputs.y.value),
-                    width: Number(inputs.width.value),
-                    height: Number(inputs.height.value)
-                };
-
-                let drag = null;
-
-                function clamp(value, minimum, maximum) {
-                    return Math.max(minimum, Math.min(maximum, value));
-                }
-
-                function draw() {
-
-                    state.width = clamp(Math.round(state.width), 10, 750);
-                    state.height = clamp(Math.round(state.height), 10, 220);
-
-                    state.x = clamp(
-                        Math.round(state.x), 0, 750 - state.width
-                    );
-
-                    state.y = clamp(
-                        Math.round(state.y), 0, 220 - state.height
-                    );
-
-                    Object.keys(state).forEach(function (key) {
-                        rect.setAttribute(key, state[key]);
-                        inputs[key].value = state[key];
-                    });
-
-                    label.setAttribute('x', state.x + state.width / 2);
-                    label.setAttribute('y', state.y + state.height / 2 + 3);
-
-                    handle.setAttribute('x', state.x + state.width - 8);
-                    handle.setAttribute('y', state.y + state.height - 8);
-                }
-
-                function svgPoint(event) {
-
-                    const point = new DOMPoint(
-                        event.clientX, event.clientY
-                    );
-
-                    return point.matrixTransform(
-                        svg.getScreenCTM().inverse()
-                    );
-                }
-
-                function startDrag(event, mode) {
-
-                    if (event.button !== 0) {
-                        return;
-                    }
-
-                    event.preventDefault();
-
-                    drag = {
-                        pointerId: event.pointerId,
-                        mode: mode,
-                        point: svgPoint(event),
-                        initial: Object.assign({}, state)
-                    };
-
-                    svg.setPointerCapture(event.pointerId);
-                }
-
-                rect.addEventListener('pointerdown', function (event) {
-                    startDrag(event, 'move');
-                });
-
-                handle.addEventListener('pointerdown', function (event) {
-                    startDrag(event, 'resize');
-                });
-
-                svg.addEventListener('pointermove', function (event) {
-
-                    if (!drag || event.pointerId !== drag.pointerId) {
-                        return;
-                    }
-
-                    const point = svgPoint(event);
-
-                    const dx = point.x - drag.point.x;
-                    const dy = point.y - drag.point.y;
-
-                    if (drag.mode === 'move') {
-
-                        state.x = drag.initial.x + dx;
-                        state.y = drag.initial.y + dy;
-
-                    } else {
-
-                        state.width = clamp(
-                            drag.initial.width + dx,
-                            10,
-                            750 - state.x
-                        );
-
-                        state.height = clamp(
-                            drag.initial.height + dy,
-                            10,
-                            220 - state.y
-                        );
-                    }
-
-                    draw();
-                });
-
-                function endDrag(event) {
-
-                    if (drag && event.pointerId === drag.pointerId) {
-                        drag = null;
-                    }
-                }
-
-                svg.addEventListener('pointerup', endDrag);
-                svg.addEventListener('pointercancel', endDrag);
-                svg.addEventListener('lostpointercapture', endDrag);
-
-                Object.keys(inputs).forEach(function (key) {
-
-                    inputs[key].addEventListener('change', function () {
-
-                        const value = Number(inputs[key].value);
-
-                        if (Number.isFinite(value)) {
-                            state[key] = value;
-                        }
-
-                        draw();
-                    });
-                });
-
-                draw();
-
-            })();
-            </script>
-
-        <?php endif; ?>
-
+        </details>
+        <script type="application/json" id="plot31a-layout-data"><?php echo wp_json_encode( array( 'features' => $data, 'initial' => $initial ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?></script>
+        <script src="<?php echo esc_url( plugins_url( 'assets/js/layout-editor.js', dirname( __DIR__ ) . '/plot31a-core.php' ) . '?ver=1.2.4' ); ?>"></script>
     </div>
     <?php
 }

@@ -12,8 +12,8 @@
             const secondary =
                 label.getAttribute('data-secondary') || '';
 
-            const availableWidth = Math.max(1, width - 4);
-            const availableHeight = Math.max(1, height - 4);
+            const availableWidth = Math.max(1, width - 10);
+            const availableHeight = Math.max(1, height - 10);
 
             const centreX = x + width / 2;
             const centreY = y + height / 2;
@@ -67,12 +67,12 @@
 
             function findFit(includeSecondary) {
 
-                const maximumSize = width < 50 ? 8 : 11;
+                const maximumSize = width < 127 ? 20 : 28;
 
                 for (
                     let size = maximumSize;
-                    size >= 4;
-                    size -= 0.5
+                    size >= 10;
+                    size -= 1.25
                 ) {
 
                     label.setAttribute('font-size', size);
@@ -118,13 +118,13 @@
                 ? findFit(true)
                 : findFit(false);
 
-            if (secondary && (!result || result.size < 7)) {
+            if (secondary && (!result || result.size < 18)) {
                 result = findFit(false);
             }
 
             if (!result) {
 
-                label.setAttribute('font-size', 4);
+                label.setAttribute('font-size', 10);
 
                 const characters = Array.from(title);
 
@@ -140,15 +140,15 @@
 
                 if (
                     measure(shortened) > availableWidth ||
-                    availableHeight < 4.6
+                    availableHeight < 11.5
                 ) {
                     shortened = '';
                 }
 
                 result = {
                     lines: [shortened],
-                    size: 4,
-                    lineHeight: 4.6
+                    size: 10,
+                    lineHeight: 11.5
                 };
             }
 

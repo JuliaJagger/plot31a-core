@@ -528,8 +528,22 @@ function plot31a_render_fitted_map_label(
     $width,
     $height,
     $secondary = '',
-    $id = ''
+    $id = '',
+    $angle = 0
 ) {
+    // Fit an upright label inside the rotated footprint, rather than rotating its text.
+    $cx = $x + $width / 2;
+    $cy = $y + $height / 2;
+    $r = deg2rad( $angle );
+    $c = abs( cos( $r ) );
+    $s = abs( sin( $r ) );
+    list( $bw, $bh ) = plot31a_scale_bounds( $width, $height, $angle );
+    $factor = min( $width / max( 0.0001, $c * $bw + $s * $bh ),
+        $height / max( 0.0001, $s * $bw + $c * $bh ) );
+    $width = $bw * $factor;
+    $height = $bh * $factor;
+    $x = $cx - $width / 2;
+    $y = $cy - $height / 2;
     ?>
 
     <text
@@ -546,9 +560,12 @@ function plot31a_render_fitted_map_label(
         data-height="<?php echo esc_attr( $height ); ?>"
         x="<?php echo esc_attr( $x + $width / 2 ); ?>"
         y="<?php echo esc_attr( $y + $height / 2 ); ?>"
+        <?php if ( $angle ) : ?>
+            transform="rotate(<?php echo esc_attr( -$angle ); ?> <?php echo esc_attr( $cx ); ?> <?php echo esc_attr( $cy ); ?>)"
+        <?php endif; ?>
         text-anchor="middle"
         dominant-baseline="central"
-        font-size="<?php echo $width < 50 ? '8' : '11'; ?>"
+        font-size="<?php echo $width < 127 ? '20' : '28'; ?>"
         fill="#263124"
         pointer-events="none">
 
@@ -580,8 +597,8 @@ function plot31a_map_label_script() {
             const secondary =
                 label.getAttribute('data-secondary') || '';
 
-            const availableWidth = Math.max(1, width - 4);
-            const availableHeight = Math.max(1, height - 4);
+            const availableWidth = Math.max(1, width - 10);
+            const availableHeight = Math.max(1, height - 10);
 
             const centreX = x + width / 2;
             const centreY = y + height / 2;
@@ -635,12 +652,12 @@ function plot31a_map_label_script() {
 
             function findFit(includeSecondary) {
 
-                const maximumSize = width < 50 ? 8 : 11;
+                const maximumSize = width < 127 ? 20 : 28;
 
                 for (
                     let size = maximumSize;
-                    size >= 4;
-                    size -= 0.5
+                    size >= 10;
+                    size -= 1.25
                 ) {
 
                     label.setAttribute('font-size', size);
@@ -686,13 +703,13 @@ function plot31a_map_label_script() {
                 ? findFit(true)
                 : findFit(false);
 
-            if (secondary && (!result || result.size < 7)) {
+            if (secondary && (!result || result.size < 18)) {
                 result = findFit(false);
             }
 
             if (!result) {
 
-                label.setAttribute('font-size', 4);
+                label.setAttribute('font-size', 10);
 
                 const characters = Array.from(title);
 
@@ -708,15 +725,15 @@ function plot31a_map_label_script() {
 
                 if (
                     measure(shortened) > availableWidth ||
-                    availableHeight < 4.6
+                    availableHeight < 11.5
                 ) {
                     shortened = '';
                 }
 
                 result = {
                     lines: [shortened],
-                    size: 4,
-                    lineHeight: 4.6
+                    size: 10,
+                    lineHeight: 11.5
                 };
             }
 
@@ -825,21 +842,14 @@ if ( ! plot31a_map_feature_is_visible(
             continue;
         }
 
-        $rect = get_post_meta(
-            $feature->ID,
-            '_plot31a_map_rect',
-            true
-        );
-
-        if ( ! is_array( $rect ) || count( $rect ) !== 4 ) {
+        $geometry = plot31a_scale_geometry( $feature->ID );
+        if ( ! $geometry ) {
             $unpositioned[] = $item;
             continue;
         }
-
-        $item['rect'] = array_map(
-            'absint',
-            array_values( $rect )
-        );
+        $item['rect'] = $geometry['rect'];
+        $item['geometry'] = $geometry;
+        if ( $geometry['estimated'] ) $item['summary']['details'] .= ' | Size estimated: enter feature measurements.';
 
         $mapped[] = $item;
     }
@@ -894,6 +904,9 @@ if ( ! plot31a_map_feature_is_visible(
             Click a feature to edit its overview.
         </p>
 
+        <p>Plot: <?php echo esc_html( plot31a_scale_metres( 1800 ) . ' × ' . plot31a_scale_metres( 570 ) ); ?>.
+           Edit positions and estimated feature sizes in the <a href="<?php echo esc_url( admin_url( 'admin.php?page=plot31a-layout' ) ); ?>">Layout Editor</a>.</p>
+
         <?php if ( 'construction' === $view ) : ?>
 
             <form method="post"
@@ -918,15 +931,14 @@ if ( ! plot31a_map_feature_is_visible(
         <div style="max-width:1100px; background:#fff;
                     padding:16px; border:1px solid #ddd;">
 
-            <svg viewBox="0 0 750 220"
+            <svg viewBox="<?php echo esc_attr( plot31a_scale_viewbox() ); ?>"
                  xmlns="http://www.w3.org/2000/svg"
                  aria-label="<?php echo esc_attr(
                      $views[$view] . ' allotment map'
                  ); ?>"
                  style="width:100%; height:auto;">
 
-                <rect x="0" y="0" width="750" height="220"
-                      fill="#afd38c" stroke="#6c8252"/>
+                <?php plot31a_scale_background(); ?>
 
                 <?php foreach ( $mapped as $item ) :
 
@@ -961,6 +973,7 @@ if ( ! plot31a_map_feature_is_visible(
                             $accessible_label
                         ); ?></title>
 
+                        <g transform="<?php echo esc_attr( plot31a_scale_transform( $item['geometry'] ) ); ?>">
                         <rect
                             x="<?php echo esc_attr( $x ); ?>"
                             y="<?php echo esc_attr( $y ); ?>"
@@ -969,9 +982,10 @@ if ( ! plot31a_map_feature_is_visible(
                             fill="<?php echo esc_attr( $fill ); ?>"
                             stroke="<?php echo esc_attr( $stroke ); ?>"
                             stroke-width="<?php
-                                echo $summary['repair'] ? '5' : '1';
+                                echo $summary['repair'] ? '12.5' : '2.5';
                             ?>"
-                            rx="3"/>
+                            <?php if ( $item['geometry']['estimated'] ) echo 'stroke-dasharray="8 5"'; ?>
+                            rx="7.5"/>
 
                         <?php
 
@@ -999,19 +1013,25 @@ if ( ! plot31a_map_feature_is_visible(
                     $y,
                     $width,
                     $height,
-                    $summary['short']
+                    $summary['short'],
+                    '',
+                    $item['geometry']['rotation']
                 );
                 
                 ?>
 
+                        <?php plot31a_render_feature_openings( $feature->ID, $x, $y, $width, $height ); ?>
+                        </g>
                     </a>
 
                 <?php endforeach; ?>
 
+                <?php plot31a_scale_annotations(); ?>
             </svg>
         <?php plot31a_map_label_script(); ?>
         </div>
 
+        <p style="font-size:.9em;">Blue dashed edge = feature entrance or opening. Dashed feature outline = needs measurements.</p>
         <h2><?php echo esc_html( $views[$view] ); ?> legend</h2>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
