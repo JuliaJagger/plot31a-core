@@ -206,6 +206,7 @@ if ( $map_url ) {
     $public_fields = array(
         'feature_type',
         'intended_feature_type',
+        'temporary_use',
         'construction_status',
         'physical_condition',
         'length_cm',
@@ -407,6 +408,24 @@ if ( $map_url ) {
                             </td>
 
                         </tr>
+
+
+                            <?php if ( in_array( get_post_meta( $feature_id, '_plot31a_feature_type', true ), array( 'raised_bed', 'ground_bed' ), true ) ) : ?>
+                                <tr>
+                                    <th scope="row" style="text-align:left;padding:10px 5px;">Assigned cages</th>
+                                    <td style="padding:10px 5px;">
+                                        <?php
+                                        $assigned_cages = plot31a_equipment_cages_for_bed( $feature_id, true );
+                                        $cage_labels = array();
+                                        foreach ( $assigned_cages as $cage ) {
+                                            $label = esc_html( $cage->post_title . ' — ' . plot31a_cage_assignment_status( $cage->ID ) );
+                                            $cage_labels[] = $label;
+                                        }
+                                        echo $cage_labels ? implode( '<br>', $cage_labels ) : 'No cage assigned';
+                                        ?>
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
 
                     </tbody>
 

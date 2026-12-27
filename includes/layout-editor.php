@@ -30,7 +30,7 @@ function plot31a_save_layout() {
     foreach ( $changes as $change ) {
         if ( ! is_array( $change ) ) plot31a_layout_redirect( 'error' );
         $id = absint( $change['id'] ?? 0 );
-        if ( ! $id || isset( $validated[$id] ) || 'plot31a_feature' !== get_post_type( $id ) ||
+        if ( ! $id || isset( $validated[$id] ) || ( 'plot31a_feature' !== get_post_type( $id ) && ! plot31a_is_cage( $id ) ) ||
             'publish' !== get_post_status( $id ) || ! current_user_can( 'edit_post', $id ) ||
             'home' === get_post_meta( $id, '_plot31a_feature_type', true ) ) plot31a_layout_redirect( 'error' );
         if ( true === ( $change['removed'] ?? false ) ) {
@@ -73,13 +73,19 @@ function plot31a_save_surfaces() {
     check_admin_referer( 'plot31a_save_surfaces' );
     $s = array();
     foreach ( array_keys( plot31a_scale_surfaces() ) as $key ) {
-        $s[$key] = plot31a_layout_integer( $_POST[$key] ?? null );
+        if ( 'gate2_offset' === $key ) {
+            $raw = $_POST[$key] ?? null;
+            // Legacy centres with odd widths convert to half-centimetre offsets.
+            $s[$key] = is_string( $raw ) && preg_match( '/^\d+(?:\.[05])?$/D', $raw ) ? (float) $raw : null;
+        } else {
+            $s[$key] = plot31a_layout_integer( $_POST[$key] ?? null );
+        }
         if ( null === $s[$key] ) plot31a_layout_redirect( 'error' );
     }
     if ( $s['pave_w'] < 1 || $s['pave_h'] < 1 || $s['gate_w'] < 1 || $s['gate2_w'] < 1 ||
         $s['pave_x'] + $s['pave_w'] > 1800 || $s['pave_y'] + $s['pave_h'] > 570 ||
-        $s['gate_x'] + $s['gate_w'] > 1800 || $s['gate2_centre'] - $s['gate2_w']/2 < 0 ||
-        $s['gate2_centre'] + $s['gate2_w']/2 > 570 ) plot31a_layout_redirect( 'error' );
+        $s['gate_x'] + $s['gate_w'] > 1800 || $s['gate2_offset'] < 0 ||
+        $s['gate2_offset'] + $s['gate2_w'] > 570 ) plot31a_layout_redirect( 'error' );
     $swings = plot31a_gate_swings();
     foreach ( $swings as $key => $value ) {
         $chosen = $_POST[$key] ?? $value;
@@ -95,16 +101,17 @@ function plot31a_save_surfaces() {
 function plot31a_render_layout_editor() {
     if ( ! current_user_can( 'manage_options' ) ) wp_die( 'Access denied.' );
     $data = array();
-    foreach ( plot31a_map_get_features() as $feature ) {
+    foreach ( array_merge( plot31a_map_get_features(), plot31a_map_cages() ) as $feature ) {
         $id = $feature->ID;
         if ( 'home' === get_post_meta( $id, '_plot31a_feature_type', true ) || ! current_user_can( 'edit_post', $id ) ) continue;
+        $cage = plot31a_is_cage( $id );
         $g = plot31a_scale_geometry( $id );
         $size = plot31a_scale_measured_size( $id );
-        $pos = $g ? $g['position'] : array( 0, 0, (int) ( plot31a_feature_measurement_cm( $id, 'length' ) ?: 183 ), (int) ( plot31a_feature_measurement_cm( $id, 'width' ) ?: 91 ) );
+        $pos = $g ? $g['position'] : array( 0, 0, (int) ( plot31a_feature_measurement_cm( $id, 'length' ) ?: ( $cage ? 215 : 183 ) ), (int) ( plot31a_feature_measurement_cm( $id, 'width' ) ?: ( $cage ? 265 : 91 ) ) );
         $data[] = array( 'id' => (int) $id, 'name' => $feature->post_title, 'x' => $pos[0], 'y' => $pos[1],
             'w' => $pos[2], 'h' => $pos[3], 'angle' => $g ? $g['rotation'] : 0,
             'measured' => (bool) $size, 'placed' => (bool) $g,
-            'hidden' => ! plot31a_map_feature_is_visible( $id ), 'confirmed' => $g && $g['confirmed'],
+            'cage' => $cage, 'planned' => $cage && plot31a_cage_is_planned( $id ), 'hidden' => ! $cage && ! plot31a_map_feature_is_visible( $id ), 'confirmed' => $g && $g['confirmed'],
             'openings' => plot31a_feature_openings( $id ), 'editUrl' => get_edit_post_link( $id, 'raw' ) );
     }
     $initial = isset( $_GET['feature_id'] ) && is_string( $_GET['feature_id'] ) ? absint( $_GET['feature_id'] ) : 0;
@@ -114,11 +121,11 @@ function plot31a_render_layout_editor() {
     ?>
     <div class="wrap">
         <h1>Plot31a – Layout Editor</h1>
-        <p>18 m × 5.7 m. Drag any feature directly on the map. Click an unmeasured feature and drag its blue corner handles to resize it. Click any feature to edit its rotation or openings. Save all layout changes when you are finished.</p>
+        <p>18 m × 5.7 m. Drag any feature directly on the map. Click an unmeasured feature and drag its blue corner handles to resize it. Click any feature to edit its rotation or openings. Built cages have solid magenta outlines; planned cages have dotted blue outlines; matching shared edges open automatically when the cages touch precisely. Select a cage by its outline or the dropdown. Save all layout changes when you are finished.</p>
         <?php if ( isset( $messages[$result] ) ) : ?>
             <div class="notice <?php echo 'error' === $result ? 'notice-error' : 'notice-success'; ?> is-dismissible"><p><?php echo esc_html( $messages[$result] ); ?></p></div>
         <?php endif; ?>
-        <p><label for="plot31a-feature-select">Find or add a feature:</label>
+        <p><label for="plot31a-feature-select">Find or add a feature or cage:</label>
             <select id="plot31a-feature-select"><option value="">Choose a feature</option></select>
             <button id="plot31a-add-feature" type="button" class="button" hidden>Add to map</button>
             &nbsp;<label><input id="plot31a-show-grid" type="checkbox" checked> Show 25 cm grid (black lines every metre)</label></p>
@@ -166,14 +173,14 @@ function plot31a_render_layout_editor() {
         </div>
         <details style="margin-top:24px;max-width:760px">
             <summary><strong>Paving and entrance gates</strong></summary>
-            <p>All measurements are in centimetres. Gate 2 is measured to the centre of its opening from the top of the right boundary. Moving paving does not move features. Both ways always shows 90° in each direction; No swing hides the arc.</p>
+            <p>All measurements are in centimetres. Gate 2 is measured from the top of the right boundary to the start (top edge) of its opening. Moving paving does not move features. Both ways always shows 90° in each direction; No swing hides the arc.</p>
             <form id="plot31a-surfaces-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                 <input type="hidden" name="action" value="plot31a_save_surfaces">
                 <?php wp_nonce_field( 'plot31a_save_surfaces' ); ?>
                 <table class="plot31a-table plot31a-table--form form-table">
                     <?php $s = plot31a_scale_surfaces();
-                    foreach ( array( 'pave_x' => 'Paving from left', 'pave_y' => 'Paving from top', 'pave_w' => 'Paving width (left to right)', 'pave_h' => 'Paving depth (top to bottom)', 'gate_x' => 'Gate 1 from left', 'gate_w' => 'Gate 1 opening', 'gate2_centre' => 'Gate 2 centre from top', 'gate2_w' => 'Gate 2 opening' ) as $key => $label ) : ?>
-                        <tr><th scope="row"><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th><td><input name="<?php echo esc_attr( $key ); ?>" id="<?php echo esc_attr( $key ); ?>" type="number" min="0" max="1800" step="1" required value="<?php echo esc_attr( $s[$key] ); ?>" style="width:7em"> cm</td></tr>
+                    foreach ( array( 'pave_x' => 'Paving from left', 'pave_y' => 'Paving from top', 'pave_w' => 'Paving width (left to right)', 'pave_h' => 'Paving depth (top to bottom)', 'gate_x' => 'Gate 1 from left', 'gate_w' => 'Gate 1 opening', 'gate2_offset' => 'Gate 2 opening start from top', 'gate2_w' => 'Gate 2 opening' ) as $key => $label ) : ?>
+                        <tr><th scope="row"><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th><td><input name="<?php echo esc_attr( $key ); ?>" id="<?php echo esc_attr( $key ); ?>" type="number" min="0" max="<?php echo 'gate2_offset' === $key || 'gate2_w' === $key ? 570 : 1800; ?>" step="<?php echo 'gate2_offset' === $key ? '0.5' : '1'; ?>" required value="<?php echo esc_attr( $s[$key] ); ?>" style="width:7em"> cm</td></tr>
                     <?php endforeach;
                     $swings = plot31a_gate_swings();
                     foreach ( array( 'gate1_hinge' => 'Gate 1 hinge', 'gate1_swing' => 'Gate 1 swing', 'gate1_angle' => 'Gate 1 swing angle', 'gate2_hinge' => 'Gate 2 hinge', 'gate2_swing' => 'Gate 2 swing', 'gate2_angle' => 'Gate 2 swing angle' ) as $key => $label ) :
@@ -189,7 +196,7 @@ function plot31a_render_layout_editor() {
             </form>
         </details>
         <script type="application/json" id="plot31a-layout-data"><?php echo wp_json_encode( array( 'features' => $data, 'initial' => $initial ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?></script>
-        <script src="<?php echo esc_url( plugins_url( 'assets/js/layout-editor.js', dirname( __DIR__ ) . '/plot31a-core.php' ) . '?ver=1.2.4' ); ?>"></script>
+        <script src="<?php echo esc_url( plugins_url( 'assets/js/layout-editor.js', dirname( __DIR__ ) . '/plot31a-core.php' ) . '?ver=1.2.9' ); ?>"></script>
     </div>
     <?php
 }

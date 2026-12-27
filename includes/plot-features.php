@@ -41,6 +41,15 @@ function plot31a_feature_fields() {
             'default' => '',
         ),
 
+        'temporary_use' => array(
+            'label' => 'Temporary use',
+            'options' => array(
+                '' => 'Normal use',
+                'compost' => 'Composting',
+            ),
+            'default' => '',
+        ),
+
         'construction_status' => array(
             'label' => 'Construction status',
             'options' => array(
@@ -202,6 +211,9 @@ function plot31a_render_feature_metabox( $post ) {
             }
 
             echo '</select>';
+            if ( 'temporary_use' === $key ) {
+                echo '<p class="description">For raised and ground beds only. Composting shows Compost on the Growing map without changing the feature type or crop records. Set back to Normal use when the bed is ready for planting.</p>';
+            }
 
         } else {
 
@@ -464,4 +476,10 @@ function plot31a_feature_supports_growing(
         $growing_types,
         true
     );
+}
+
+/** A temporary bed use is separate from the feature's permanent type. */
+function plot31a_feature_is_composting( $feature_id ) {
+    return in_array( get_post_meta( $feature_id, '_plot31a_feature_type', true ), array( 'raised_bed', 'ground_bed' ), true )
+        && 'compost' === get_post_meta( $feature_id, '_plot31a_temporary_use', true );
 }

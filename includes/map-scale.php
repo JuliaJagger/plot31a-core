@@ -41,9 +41,15 @@ function plot31a_feature_field_value( $id, $key ) {
 function plot31a_scale_surfaces() {
     $defaults = array( 'pave_x' => 0, 'pave_y' => 300, 'pave_w' => 135,
         'pave_h' => 270, 'gate_x' => 135, 'gate_w' => 65,
-        'gate2_centre' => 285, 'gate2_w' => 65 );
+        'gate2_offset' => 252.5, 'gate2_w' => 65 );
     $saved = get_option( 'plot31a_metric_surfaces', null );
-    if ( is_array( $saved ) ) return array_replace( $defaults, array_intersect_key( $saved, $defaults ) );
+    if ( is_array( $saved ) ) {
+        $values = array_replace( $defaults, array_intersect_key( $saved, $defaults ) );
+        // Convert only legacy centre-based positions; keep the physical opening unchanged.
+        if ( ! isset( $saved['gate2_offset'] ) && isset( $saved['gate2_centre'] ) )
+            $values['gate2_offset'] = $saved['gate2_centre'] - $values['gate2_w'] / 2;
+        return $values;
+    }
     $legacy = get_option( 'plot31a_scaled_surfaces', array() );
     $legacy_defaults = array( 'pave_x' => 0, 'pave_y' => 117, 'pave_w' => 53, 'pave_h' => 107, 'gate_x' => 53, 'gate_w' => 26 );
     if ( is_array( $legacy ) ) {
@@ -189,10 +195,10 @@ function plot31a_opening_valid( $opening, $w, $h ) {
     $limit = in_array( $opening['edge'], array( 'top', 'bottom' ), true ) ? $w : $h;
     return $opening['offset'] >= 0 && $opening['width'] > 0 && $opening['offset'] + $opening['width'] <= $limit;
 }
-function plot31a_render_feature_openings( $id, $x, $y, $w, $h ) {
+function plot31a_render_feature_openings( $id, $x, $y, $w, $h, $skip_edges = array() ) {
     foreach ( plot31a_feature_openings( $id ) as $opening ) {
         if ( ! plot31a_opening_valid( $opening, $w, $h ) ) continue;
-        $edge = $opening['edge']; $start = $opening['offset']; $width = $opening['width'];
+        $edge = $opening['edge']; if ( in_array( $edge, $skip_edges, true ) ) continue; $start = $opening['offset']; $width = $opening['width'];
         if ( 'top' === $edge || 'bottom' === $edge ) {
             $x1 = $x + $start; $x2 = $x1 + $width; $y1 = $y2 = $y + ( 'bottom' === $edge ? $h : 0 );
         } else {
@@ -232,7 +238,7 @@ function plot31a_scale_annotations() {
     printf( '<g pointer-events="none"><title>Bottom gate: %d cm</title><path d="M%d %dH%d" stroke="#fff" stroke-width="10"/><path d="M%d %dH%d" stroke="#526849" stroke-width="4" stroke-dasharray="8 5"/><path d="M%d %dV%d M%d %dV%d" stroke="#263124" stroke-width="4"/><text x="%s" y="%d" font-size="19" fill="currentColor" text-anchor="middle">Gate 1 (%d cm)</text></g>',
         $s['gate_w'], $x, $h, $end, $x, $h, $end, $x, $h-10, $h+5, $end, $h-10, $h+5, ($x+$end)/2, $h+28+( in_array( $swings['gate1_swing'], array( 'outward', 'both' ), true ) ? $s['gate_w'] : 0 ), $s['gate_w'] );
     plot31a_render_swing( $x, $h, $end, $h, 'bottom', $swings['gate1_hinge'], $swings['gate1_swing'], $swings['gate1_angle'] );
-    $centre = $s['gate2_centre']; $start = $centre - $s['gate2_w']/2; $end = $centre + $s['gate2_w']/2;
+    $start = $s['gate2_offset']; $end = $start + $s['gate2_w']; $centre = ( $start + $end ) / 2;
     $gate2_label = $w+30+( in_array( $swings['gate2_swing'], array( 'outward', 'both' ), true ) ? $s['gate2_w'] : 0 );
     printf( '<g pointer-events="none"><title>Right gate: %d cm</title><path d="M%d %sV%s" stroke="#fff" stroke-width="10"/><path d="M%d %sV%s" stroke="#526849" stroke-width="4" stroke-dasharray="8 5"/><path d="M%d %sH%d M%d %sH%d" stroke="#263124" stroke-width="4"/><text x="%d" y="%d" transform="rotate(90 %d %d)" font-size="19" fill="currentColor" text-anchor="middle">Gate 2 (%d cm)</text></g>',
         $s['gate2_w'], $w, $start, $end, $w, $start, $end, $w-10, $start, $w+5, $w-10, $end, $w+5, $gate2_label, $centre, $gate2_label, $centre, $s['gate2_w'] );
@@ -248,8 +254,8 @@ function plot31a_scale_annotations() {
 function plot31a_scale_viewbox() {
     $s = plot31a_scale_surfaces(); $swings = plot31a_gate_swings();
     $margin = 0;
-    foreach ( plot31a_map_get_features() as $feature ) {
-        if ( ! plot31a_map_feature_is_visible( $feature->ID ) ) continue;
+    foreach ( array_merge( plot31a_map_get_features(), plot31a_map_cages() ) as $feature ) {
+        if ( ! plot31a_is_cage( $feature->ID ) && ! plot31a_map_feature_is_visible( $feature->ID ) ) continue;
         $g = plot31a_scale_geometry( $feature->ID );
         if ( ! $g ) continue;
         foreach ( plot31a_feature_openings( $feature->ID ) as $o ) {

@@ -55,8 +55,16 @@ function plot31a_register_equipment() {
 function plot31a_equipment_fields() {
 
     return array(
+        'type' => array(
+            'label' => 'Equipment type',
+            'options' => array( 'bed_cover' => 'Bed cover', 'cage' => 'Cage' ),
+        ),
+        'cage_status' => array(
+            'label' => 'Cage construction status (cages only)',
+            'options' => array( 'planned' => 'Planned / not built', 'built' => 'Built' ),
+        ),
         'size' => array(
-            'label' => 'Cover size',
+            'label' => 'Cover size (bed covers only)',
             'options' => array(
                 '' => 'Select a size',
                 '36x36' => '91 × 91 cm (Small)',
@@ -64,7 +72,7 @@ function plot31a_equipment_fields() {
             ),
         ),
         'material' => array(
-            'label' => 'Cover material',
+            'label' => 'Cover / cage material',
             'options' => array(
                 'unknown' => 'Unknown',
                 'insect_mesh' => 'Insect mesh',
@@ -124,6 +132,48 @@ function plot31a_equipment_beds() {
     ) );
 }
 
+/** A cage may cover several published growing beds independently of their lids. */
+function plot31a_cage_bed_ids( $cage_id ) {
+    $stored = get_post_meta( $cage_id, '_plot31a_equipment_cage_beds', true );
+    if ( ! is_array( $stored ) ) return array();
+    $ids = array();
+    foreach ( $stored as $id ) {
+        if ( ! is_int( $id ) && ! is_string( $id ) ) continue;
+        if ( ! ctype_digit( (string) $id ) || ! absint( $id ) ) continue;
+        $ids[] = absint( $id );
+    }
+    return array_values( array_unique( $ids ) );
+}
+
+/** Validate a submitted cage selection as a whole, before saving any fields. */
+function plot31a_validate_cage_beds( $submitted, $available_beds ) {
+    if ( ! is_array( $submitted ) ) return null;
+    $allowed = array_map( 'intval', wp_list_pluck( $available_beds, 'ID' ) );
+    $ids = array();
+    foreach ( $submitted as $raw ) {
+        if ( ! is_string( $raw ) || ! ctype_digit( $raw ) ) return null;
+        $id = absint( $raw );
+        if ( ! in_array( $id, $allowed, true ) ) return null;
+        $ids[] = $id;
+    }
+    // Match the equipment form's bed order and remove duplicates.
+    return array_values( array_intersect( $allowed, $ids ) );
+}
+
+/** Published cages assigned to a bed; planned cages remain distinct from built cages. */
+function plot31a_equipment_cages_for_bed( $bed_id, $public = false ) {
+    $cages = array();
+    foreach ( plot31a_map_cages() as $cage ) {
+        if ( $public && ! plot31a_public_growing_record( $cage->ID, 'plot31a_equipment' ) ) continue;
+        if ( in_array( (int) $bed_id, plot31a_cage_bed_ids( $cage->ID ), true ) ) $cages[] = $cage;
+    }
+    return $cages;
+}
+
+function plot31a_cage_assignment_status( $id ) {
+    return plot31a_cage_is_planned( $id ) ? 'Planned' : 'Built';
+}
+
 /**
  * Add the equipment details form.
  */
@@ -136,7 +186,7 @@ function plot31a_equipment_metabox() {
 
     add_meta_box(
         'plot31a_equipment_details',
-        'Bed Cover Details',
+        'Equipment Details',
         'plot31a_render_equipment_details',
         'plot31a_equipment',
         'normal',
@@ -151,9 +201,10 @@ function plot31a_render_equipment_details( $post ) {
         'plot31a_equipment_nonce'
     );
 
-    echo '<table class="plot31a-table plot31a-table--form form-table">';
+    echo '<p>Assign a cover to one bed or a cage to several beds. Cage position, size and doors are managed separately in the Layout Editor.</p>';
 
-    echo '<tr><th>Equipment type</th><td>Bed cover</td></tr>';
+    echo '<input type="hidden" name="plot31a_cage_beds_present" value="1">';
+    echo '<table id="plot31a-equipment-details-table" class="plot31a-table plot31a-table--form form-table">';
 
     foreach ( plot31a_equipment_fields() as $key => $field ) {
 
@@ -165,11 +216,12 @@ function plot31a_render_equipment_details( $post ) {
             true
         );
 
-        if ( '' === $value && 'size' !== $key ) {
-            $value = 'unknown';
-        }
+        if ( 'type' === $key ) { $value = plot31a_equipment_type( $post->ID ); }
+        elseif ( 'cage_status' === $key ) { $value = plot31a_cage_is_planned( $post->ID ) ? 'planned' : 'built'; }
+        elseif ( '' === $value && 'size' !== $key ) { $value = 'unknown'; }
 
-        echo '<tr><th><label for="' . esc_attr( $name ) . '">';
+        $row_type = 'cage_status' === $key ? 'cage' : ( 'size' === $key ? 'bed_cover' : '' );
+        echo '<tr' . ( $row_type ? ' data-equipment-for="' . esc_attr( $row_type ) . '"' : '' ) . '><th><label for="' . esc_attr( $name ) . '">';
         echo esc_html( $field['label'] );
         echo '</label></th><td>';
 
@@ -195,15 +247,16 @@ function plot31a_render_equipment_details( $post ) {
         true
     );
 
-    echo '<tr><th><label for="plot31a_equipment_bed">';
-    echo 'Assigned bed</label></th><td>';
+    echo '<tr data-equipment-for="bed_cover"><th><label for="plot31a_equipment_bed">';
+    echo 'Assigned bed (bed covers only)</label></th><td>';
 
     echo '<select name="plot31a_equipment_bed"';
     echo ' id="plot31a_equipment_bed">';
 
     echo '<option value="0">Unassigned / In storage</option>';
 
-    foreach ( plot31a_equipment_beds() as $bed ) {
+    $beds = plot31a_equipment_beds();
+    foreach ( $beds as $bed ) {
 
         $size = plot31a_equipment_bed_size( $bed->ID );
 
@@ -222,7 +275,43 @@ function plot31a_render_equipment_details( $post ) {
 
     echo '<p class="description">';
     echo 'The bed must have confirmed dimensions matching the cover.';
-    echo '</p></td></tr></table>';
+    echo '</p></td></tr>';
+
+    $assigned_beds = plot31a_cage_bed_ids( $post->ID );
+    echo '<tr data-equipment-for="cage"><th scope="row">Assigned beds</th><td>';
+    echo '<fieldset><legend class="screen-reader-text">Assigned beds (cages only)</legend>';
+    if ( empty( $beds ) ) {
+        echo '<p>No published beds available.</p>';
+    } else {
+        echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 14px;max-width:550px;">';
+        foreach ( $beds as $bed ) {
+            printf(
+                '<label><input type="checkbox" name="plot31a_equipment_cage_beds[]" value="%d" %s> %s</label>',
+                $bed->ID,
+                checked( in_array( (int) $bed->ID, $assigned_beds, true ), true, false ),
+                esc_html( $bed->post_title )
+            );
+        }
+        echo '</div>';
+    }
+    echo '<p class="description">Tick every bed covered by this cage. Untick all to leave it unassigned. A bed can still have its own cover.</p>';
+    echo '</fieldset></td></tr></table>';
+    ?>
+    <script>
+    (function () {
+        var type = document.getElementById('plot31a_equipment_type');
+        var table = document.getElementById('plot31a-equipment-details-table');
+        if (!type || !table) return;
+        function updateRows() {
+            table.querySelectorAll('[data-equipment-for]').forEach(function (row) {
+                row.style.display = row.dataset.equipmentFor === type.value ? '' : 'none';
+            });
+        }
+        type.addEventListener('change', updateRows);
+        updateRows();
+    }());
+    </script>
+    <?php
 }
 
 /**
@@ -323,6 +412,18 @@ function plot31a_save_equipment( $post_id ) {
     }
 
     $bed_id = absint( $_POST['plot31a_equipment_bed'] );
+    $cage_beds = array();
+    if ( 'cage' === $values['type'] ) {
+        if ( ! isset( $_POST['plot31a_cage_beds_present'] ) || '1' !== $_POST['plot31a_cage_beds_present'] ) return;
+        $submitted = wp_unslash( $_POST['plot31a_equipment_cage_beds'] ?? array() );
+        $cage_beds = plot31a_validate_cage_beds( $submitted, plot31a_equipment_beds() );
+        if ( null === $cage_beds ) {
+            plot31a_equipment_error( 'Equipment details not saved: select valid beds for the cage.' );
+            return;
+        }
+        $bed_id = 0;
+        $values['size'] = '';
+    }
 
     if ( $bed_id ) {
 
@@ -386,6 +487,11 @@ function plot31a_save_equipment( $post_id ) {
         '_plot31a_equipment_bed',
         $bed_id
     );
+    if ( 'cage' === $values['type'] ) {
+        update_post_meta( $post_id, '_plot31a_equipment_cage_beds', $cage_beds );
+    } else {
+        delete_post_meta( $post_id, '_plot31a_equipment_cage_beds' );
+    }
 }
 
 /**
@@ -404,6 +510,7 @@ function plot31a_equipment_current_covers() {
     ) );
 
     foreach ( $equipment as $item ) {
+        if ( 'bed_cover' !== plot31a_equipment_type( $item->ID ) ) continue;
 
         $bed_id = absint( get_post_meta(
             $item->ID,
@@ -433,10 +540,12 @@ function plot31a_equipment_columns( $columns ) {
     return array(
         'cb' => $columns['cb'],
         'title' => 'Equipment',
+        'type' => 'Type',
+        'cage_status' => 'Cage status',
         'size' => 'Size',
         'material' => 'Material',
         'condition' => 'Condition',
-        'assigned_bed' => 'Assigned bed',
+        'assigned_bed' => 'Assigned bed(s)',
         'date' => 'Date',
     );
 }
@@ -460,12 +569,34 @@ function plot31a_equipment_column_content( $column, $post_id ) {
             true
         );
 
+        if ( 'type' === $column ) $value = plot31a_equipment_type( $post_id );
+        if ( 'cage_status' === $column ) {
+            if ( ! plot31a_is_cage( $post_id ) ) { echo '—'; return; }
+            $value = plot31a_cage_is_planned( $post_id ) ? 'planned' : 'built';
+        }
+        if ( 'size' === $column && 'cage' === plot31a_equipment_type( $post_id ) ) {
+            $size = plot31a_scale_measured_size( $post_id );
+            echo esc_html( $size ? $size[0] . ' × ' . $size[1] . ' cm' : 'Needs measurements' );
+            return;
+        }
         echo esc_html(
             $fields[ $column ]['options'][ $value ]
             ?? 'Unknown'
         );
 
     } elseif ( 'assigned_bed' === $column ) {
+        if ( 'cage' === plot31a_equipment_type( $post_id ) ) {
+            $bed_ids = plot31a_cage_bed_ids( $post_id );
+            $links = array();
+            foreach ( plot31a_equipment_beds() as $bed ) {
+                if ( ! in_array( (int) $bed->ID, $bed_ids, true ) ) continue;
+                $links[] = sprintf( '<a href="%s">%s</a>', esc_url( get_edit_post_link( $bed->ID ) ), esc_html( $bed->post_title ) );
+            }
+            echo $links ? implode( ', ', $links ) : 'Unassigned';
+            echo '<br>';
+            printf( '<a href="%s">%s</a>', esc_url( add_query_arg( array( 'page' => 'plot31a-layout', 'feature_id' => $post_id ), admin_url( 'admin.php' ) ) ), plot31a_scale_geometry( $post_id ) ? 'On map — edit layout' : 'Place in Layout Editor' );
+            return;
+        }
 
         $bed_id = absint( get_post_meta(
             $post_id,
@@ -517,7 +648,7 @@ function plot31a_render_assigned_equipment( $post ) {
     if ( ! in_array(
         $type, array( 'raised_bed', 'ground_bed' ), true
     ) ) {
-        echo '<p>Bed covers are not applicable to this feature.</p>';
+        echo '<p>Bed covers and cage assignments are not applicable to this feature.</p>';
         return;
     }
 
@@ -525,27 +656,40 @@ function plot31a_render_assigned_equipment( $post ) {
 
     if ( ! isset( $covers[ $post->ID ] ) ) {
         echo '<p>No cover currently assigned.</p>';
-        return;
+    } else {
+        $cover = $covers[ $post->ID ];
+
+        $material = get_post_meta(
+            $cover->ID,
+            '_plot31a_equipment_material',
+            true
+        );
+
+        $fields = plot31a_equipment_fields();
+
+        printf(
+            '<p><strong><a href="%s">%s</a></strong></p><p>%s</p>',
+            esc_url( get_edit_post_link( $cover->ID ) ),
+            esc_html( $cover->post_title ),
+            esc_html(
+                $fields['material']['options'][ $material ] ?? 'Unknown'
+            )
+        );
     }
 
-    $cover = $covers[ $post->ID ];
-
-    $material = get_post_meta(
-        $cover->ID,
-        '_plot31a_equipment_material',
-        true
-    );
-
-    $fields = plot31a_equipment_fields();
-
-    printf(
-        '<p><strong><a href="%s">%s</a></strong></p><p>%s</p>',
-        esc_url( get_edit_post_link( $cover->ID ) ),
-        esc_html( $cover->post_title ),
-        esc_html(
-            $fields['material']['options'][ $material ] ?? 'Unknown'
-        )
-    );
+    $cages = plot31a_equipment_cages_for_bed( $post->ID );
+    if ( empty( $cages ) ) {
+        echo '<p>No cage assigned.</p>';
+    } else {
+        echo '<p><strong>Assigned cages</strong></p><ul>';
+        foreach ( $cages as $cage ) {
+            printf( '<li><a href="%s">%s</a> — %s</li>',
+                esc_url( get_edit_post_link( $cage->ID ) ),
+                esc_html( $cage->post_title ),
+                esc_html( plot31a_cage_assignment_status( $cage->ID ) ) );
+        }
+        echo '</ul>';
+    }
 }
 
 /**
@@ -604,4 +748,22 @@ function plot31a_render_cover_overlay(
         esc_attr( $fill ),
         esc_attr( $opacity )
     );
+}
+
+/** Existing equipment without a type is a bed cover. */
+function plot31a_equipment_type( $id ) {
+    return 'cage' === get_post_meta( $id, '_plot31a_equipment_type', true ) ? 'cage' : 'bed_cover';
+}
+function plot31a_map_cages() {
+    return get_posts( array( 'post_type' => 'plot31a_equipment', 'post_status' => 'publish',
+        'posts_per_page' => -1, 'orderby' => 'title', 'order' => 'ASC',
+        'meta_key' => '_plot31a_equipment_type', 'meta_value' => 'cage' ) );
+}
+function plot31a_is_cage( $id ) {
+    return 'plot31a_equipment' === get_post_type( $id ) && 'cage' === plot31a_equipment_type( $id );
+}
+
+/** New cages are planned until explicitly marked built. */
+function plot31a_cage_is_planned( $id ) {
+    return 'built' !== get_post_meta( $id, '_plot31a_equipment_cage_status', true );
 }

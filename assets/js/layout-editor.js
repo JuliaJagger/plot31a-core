@@ -106,25 +106,49 @@
             g.append(el('path',{d,fill:'none',stroke:'#35678d','stroke-width':2.5,'pointer-events':'none'}));
         }
     }
+    // Clockwise plot-coordinate segments; matching opposite full edges open between cages.
+    function cageEdges(f) {
+        const [bw,bh]=bounds(f),cx=f.x+bw/2,cy=f.y+bh/2,r=f.angle*Math.PI/180;
+        const c=Math.cos(r),s=Math.sin(r);
+        const p=[[-f.w/2,-f.h/2],[f.w/2,-f.h/2],[f.w/2,f.h/2],[-f.w/2,f.h/2]]
+            .map(([x,y])=>[cx+x*c-y*s,cy+x*s+y*c]);
+        return sides.map((side,i)=>({side,a:p[i],b:p[(i+1)%4]}));
+    }
+    function cageJoined(f) {
+        if(!f.cage) return new Set();
+        const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.01;
+        const others=Array.from(items.values()).filter(o=>o.cage&&o.id!==f.id&&o.placed&&!o.hidden&&[o.x,o.y,o.w,o.h,o.angle].every(Number.isFinite)&&o.w>0&&o.h>0).flatMap(cageEdges);
+        return new Set(cageEdges(f).filter(e=>others.some(o=>near(e.a,o.b)&&near(e.b,o.a))).map(e=>e.side));
+    }
     function renderFeature(f) {
         if(!f.placed||f.hidden||![f.x,f.y,f.w,f.h,f.angle].every(Number.isFinite)||f.w<=0||f.h<=0) return;
         const [bw,bh]=bounds(f), cx=f.x+bw/2,cy=f.y+bh/2,x=cx-f.w/2,y=cy-f.h/2;
         const selected=active===f.id;
         const g=el('g',{'data-feature-id':f.id,transform:'rotate('+f.angle+' '+cx+' '+cy+')',style:'cursor:move'});
         g.append(el('title',{},f.name+(f.measured||f.confirm?'':' — Needs measurements')));
-        g.append(el('rect',{x,y,width:f.w,height:f.h,rx:5,fill:selected?'#b7d5f5':'#eeeae0',stroke:selected?'#2271b1':'#777','stroke-width':selected?4:2.5,
-            'stroke-dasharray':f.measured||f.confirm?'none':'8 5'}));
+        const joined=cageJoined(f);
+        if(f.cage){
+            const segments={top:[x,y,x+f.w,y],right:[x+f.w,y,x+f.w,y+f.h],bottom:[x+f.w,y+f.h,x,y+f.h],left:[x,y+f.h,x,y]};
+            for(const [side,[x1,y1,x2,y2]] of Object.entries(segments)){
+                if(joined.has(side))continue;
+                g.append(el('line',{x1,y1,x2,y2,stroke:f.planned?'#16658d':'#a82863','stroke-width':selected?9:6,'stroke-dasharray':f.planned?'1 12':'none','stroke-linecap':f.planned?'round':'butt'}));
+                g.append(el('line',{x1,y1,x2,y2,stroke:'transparent','stroke-width':14,'pointer-events':'stroke'}));
+            }
+        }else{
+            g.append(el('rect',{x,y,width:f.w,height:f.h,rx:5,fill:selected?'#b7d5f5':'#eeeae0',stroke:selected?'#2271b1':'#777','stroke-width':selected?4:2.5,
+                'stroke-dasharray':f.measured||f.confirm?'none':'8 5'}));
+        }
         const r=f.angle*Math.PI/180,c=Math.abs(Math.cos(r)),s=Math.abs(Math.sin(r));
         const factor=Math.min(f.w/Math.max(.0001,c*bw+s*bh),f.h/Math.max(.0001,s*bw+c*bh));
         const labelW=bw*factor,labelH=bh*factor;
         const words=f.name.split(/\s+/);
         const lines=words.length>1 && f.name.length*12>labelW ? [words.slice(0,Math.ceil(words.length/2)).join(' '),words.slice(Math.ceil(words.length/2)).join(' ')] : [f.name];
         const fs=Math.max(1,Math.min(24,labelH/(lines.length*1.25),labelW/(Math.max(1,...lines.map(line=>line.length))*.58)));
-        const label=el('text',{x:cx,y:cy,'text-anchor':'middle','dominant-baseline':'central','font-size':fs,fill:selected?'#174a7c':'#293429','pointer-events':'none',transform:'rotate('+(-f.angle)+' '+cx+' '+cy+')'});
+        const label=el('text',{x:cx,y:cy,'text-anchor':'middle','dominant-baseline':'central','font-size':fs,fill:f.cage?(f.planned?'#16658d':'#861a50'):selected?'#174a7c':'#293429','pointer-events':f.cage?'auto':'none',transform:'rotate('+(-f.angle)+' '+cx+' '+cy+')'});
         lines.forEach((line,i)=>label.append(el('tspan',{x:cx,y:cy+(i-(lines.length-1)/2)*fs*1.1},line)));
         g.append(label);
         for(const o of f.openings) {
-            if(!openingOK(o,f)) continue;
+            if(!openingOK(o,f)||joined.has(o.edge)) continue;
             let x1,x2,y1,y2;
             if(o.edge==='top'||o.edge==='bottom'){x1=x+o.offset;x2=x1+o.width;y1=y2=y+(o.edge==='bottom'?f.h:0);}
             else{y1=y+o.offset;y2=y1+o.width;x1=x2=x+(o.edge==='right'?f.w:0);}
@@ -155,8 +179,10 @@
     }
     function draw() {
         layer.replaceChildren();
-        items.forEach(f=>{if(f.id!==active) renderFeature(f);});
-        if(items.has(active)) renderFeature(items.get(active));
+        items.forEach(f=>{if(!f.cage&&f.id!==active) renderFeature(f);});
+        if(items.has(active)&&!items.get(active).cage) renderFeature(items.get(active));
+        items.forEach(f=>{if(f.cage&&f.id!==active) renderFeature(f);});
+        if(items.has(active)&&items.get(active).cage) renderFeature(items.get(active));
         // Keep an outward swing visible without changing the coordinate system mid-drag.
         if(!drag){
             let margin=0;

@@ -212,6 +212,10 @@ function plot31a_map_view_legend( $view ) {
                 'label' => 'Assignments require review',
                 'colour' => '#d8c5e6',
             ),
+            'compost' => array(
+                'label' => 'Compost (temporary bed use)',
+                'colour' => '#bd9874',
+            ),
             'not_applicable' => array(
                 'label' => 'Not a growing location',
                 'colour' => '#a6a6a6',
@@ -373,6 +377,12 @@ function plot31a_map_growing_summary( $feature_id ) {
 
         $summary['details'] .=
             ' | Assignments requiring review: ' . $review;
+    }
+
+    if ( plot31a_feature_is_composting( $feature_id ) ) {
+        $summary['status'] = 'compost';
+        $summary['short'] = 'Compost';
+        $summary['details'] = 'Temporary use: composting; ' . $summary['details'];
     }
 
     return $summary;
@@ -1027,12 +1037,12 @@ if ( ! plot31a_map_feature_is_visible(
 
                 <?php endforeach; ?>
 
-                <?php plot31a_scale_annotations(); ?>
+                <?php plot31a_render_cages( $view ); plot31a_scale_annotations(); ?>
             </svg>
         <?php plot31a_map_label_script(); ?>
         </div>
 
-        <p style="font-size:.9em;">Blue dashed edge = feature entrance or opening. Dashed feature outline = needs measurements.</p>
+        <p style="font-size:.9em;">Blue dashed edge = entrance or opening. Dashed non-cage feature outline = needs measurements. Solid magenta outline = built cage. <?php if ( 'growing' !== $view ) : ?>Dotted blue outline = planned cage. <?php endif; ?>Aligned adjoining cages have open shared sides.</p>
         <h2><?php echo esc_html( $views[$view] ); ?> legend</h2>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px;">

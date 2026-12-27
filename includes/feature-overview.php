@@ -355,6 +355,24 @@ function plot31a_render_feature_overview() {
 
                             </tr>
 
+
+                            <?php if ( in_array( get_post_meta( $feature_id, '_plot31a_feature_type', true ), array( 'raised_bed', 'ground_bed' ), true ) ) : ?>
+                                <tr>
+                                    <th scope="row">Assigned cages</th>
+                                    <td>
+                                        <?php
+                                        $assigned_cages = plot31a_equipment_cages_for_bed( $feature_id );
+                                        $cage_labels = array();
+                                        foreach ( $assigned_cages as $cage ) {
+                                            $label = esc_html( $cage->post_title . ' — ' . plot31a_cage_assignment_status( $cage->ID ) );
+                                            $cage_labels[] = sprintf( '<a href="%s">%s</a>', esc_url( get_edit_post_link( $cage->ID ) ), $label );
+                                        }
+                                        echo $cage_labels ? implode( '<br>', $cage_labels ) : 'No cage assigned';
+                                        ?>
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
+
                         </tbody>
 
                     </table>
