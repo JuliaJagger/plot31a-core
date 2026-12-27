@@ -172,7 +172,7 @@ echo '</div>';
         'active'    => 'Currently growing',
         'planned'   => 'Future planting',
         'completed' => 'Growing history',
-        'cancelled' => 'Cancelled assignments',
+        'cancelled' => 'Cancelled planting',
     );
 
     foreach ( $groups as $status => $items ) {
@@ -185,7 +185,7 @@ echo '</div>';
 
         if ( empty( $items ) ) {
 
-            echo '<p>No assignments recorded.</p>';
+            echo '<p>No growing activity recorded.</p>';
 
             continue;
         }
@@ -418,17 +418,12 @@ function plot31a_render_location_assignment_table( $items ) {
 
                         <td>
 
-                            <a href="<?php echo esc_url(
-                                get_edit_post_link( $batch_id )
-                            ); ?>">Batch</a>
-
-                            <br>
-
-                            <a href="<?php echo esc_url(
-                                get_edit_post_link(
-                                    $item['assignment_id']
-                                )
-                            ); ?>">Assignment</a>
+                            <details>
+                                <summary>Advanced records</summary>
+                                <a href="<?php echo esc_url( get_edit_post_link( $batch_id ) ); ?>">Batch</a>
+                                <br>
+                                <a href="<?php echo esc_url( get_edit_post_link( $item['assignment_id'] ) ); ?>">Assignment</a>
+                            </details>
                             <?php if ( in_array(
     $item['status'],
     array( 'active', 'planned' ),

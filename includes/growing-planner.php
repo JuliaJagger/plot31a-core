@@ -1405,11 +1405,10 @@ function plot31a_render_dashboard_activities() {
     }
 
     $today = wp_date( 'Y-m-d' );
-    $period = wp_date( 'Y-m' );
 
     $result = plot31a_get_planner_activities();
 
-    $due = array();
+    $upcoming = array();
     $overdue = array();
     $unscheduled = array();
 
@@ -1450,20 +1449,16 @@ function plot31a_render_dashboard_activities() {
             continue;
         }
 
-        /*
-         * Remaining activities due this month.
-         */
-        if (
-            substr(
-                $record['date'],
-                0,
-                7
-            ) === $period
-        ) {
-
-            $due[] = $record;
-        }
+        // Dated planned activities whose possible date range has not passed.
+        $upcoming[] = $record;
     }
+
+    usort( $upcoming, function ( $a, $b ) {
+        return strcmp( $a['date'], $b['date'] )
+            ?: ( $a['event_id'] <=> $b['event_id'] );
+    } );
+
+    $upcoming = array_slice( $upcoming, 0, 5 );
 
     ?>
 
@@ -1484,9 +1479,10 @@ function plot31a_render_dashboard_activities() {
             <?php
 
             plot31a_render_dashboard_activity_card(
-                'Due this month',
-                $due,
-                '#88ad72'
+                'Upcoming activities',
+                $upcoming,
+                '#88ad72',
+                false
             );
 
             plot31a_render_dashboard_activity_card(
@@ -1505,21 +1501,7 @@ function plot31a_render_dashboard_activities() {
 
         </div>
 
-        <p>
 
-            <a class="button"
-               href="<?php echo esc_url(
-                   plot31a_planner_view_url(
-                       'activities',
-                       (int) wp_date( 'Y' )
-                   )
-               ); ?>">
-
-                Open Growing Planner
-
-            </a>
-
-        </p>
 
     </div>
 
@@ -1532,7 +1514,8 @@ function plot31a_render_dashboard_activities() {
 function plot31a_render_dashboard_activity_card(
     $heading,
     $records,
-    $colour
+    $colour,
+    $show_count = true
 ) {
 
     $types = plot31a_event_types();
@@ -1558,6 +1541,7 @@ function plot31a_render_dashboard_activity_card(
 
         </h3>
 
+        <?php if ( $show_count ) : ?>
         <p style="
             font-size:26px;
             font-weight:bold;
@@ -1569,6 +1553,7 @@ function plot31a_render_dashboard_activity_card(
             ); ?>
 
         </p>
+        <?php endif; ?>
 
         <?php if ( empty( $records ) ) : ?>
 
@@ -1579,7 +1564,7 @@ function plot31a_render_dashboard_activity_card(
         <?php else : ?>
 
             <div style="
-                max-height:280px;
+                <?php if ( $show_count ) : ?>max-height:280px;<?php endif; ?>
                 overflow-y:auto;
             ">
 

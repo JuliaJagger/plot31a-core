@@ -648,45 +648,13 @@ function plot31a_render_crop_growing_activity(
 
     <h2>Growing activity</h2>
 
-    <h3>
-
-        Growing batches
-
-        (<?php echo esc_html(
-            count( $batches )
-        ); ?>)
-
-    </h3>
-
     <?php if ( empty( $batches ) ) : ?>
 
-        <p>No growing batches recorded for this season.</p>
+        <p>No growing activity recorded for this season.</p>
 
         <?php return; ?>
 
     <?php endif; ?>
-
-    <ul>
-
-        <?php foreach ( $batches as $batch ) : ?>
-
-            <li>
-
-                <a href="<?php echo esc_url(
-                    get_edit_post_link( $batch->ID )
-                ); ?>">
-
-                    <?php echo esc_html(
-                        $batch->post_title
-                    ); ?>
-
-                </a>
-
-            </li>
-
-        <?php endforeach; ?>
-
-    </ul>
 
     <?php
 
@@ -694,7 +662,7 @@ function plot31a_render_crop_growing_activity(
         'active' => 'Currently growing',
         'planned' => 'Future planting',
         'completed' => 'Growing history',
-        'cancelled' => 'Cancelled assignments',
+        'cancelled' => 'Cancelled planting',
     );
 
     foreach ( $headings as $status => $heading ) {
@@ -715,7 +683,7 @@ function plot31a_render_crop_growing_activity(
 
         <?php if ( empty( $items ) ) : ?>
 
-            <p>No assignments recorded.</p>
+            <p>No growing activity recorded.</p>
 
         <?php else : ?>
 
@@ -796,7 +764,7 @@ function plot31a_render_crop_assignment_table(
                     <th scope="col">End date</th>
                     <th scope="col">Initial quantity</th>
                     <th scope="col">Bed section</th>
-                    <th scope="col">Records</th>
+                    <th scope="col">Actions</th>
                 </tr>
 
             </thead>
@@ -915,29 +883,17 @@ function plot31a_render_crop_assignment_table(
                         </td>
 
                         <td>
-
-                            <a href="<?php echo esc_url(
-                                get_edit_post_link(
-                                    $item['batch_id']
-                                )
-                            ); ?>">
-
-                                Batch
-
-                            </a>
-
-                            <br>
-
-                            <a href="<?php echo esc_url(
-                                get_edit_post_link(
-                                    $item['assignment_id']
-                                )
-                            ); ?>">
-
-                                Assignment
-
-                            </a>
-
+                            <?php if ( 'planned' === $item['status'] &&
+                                ! is_wp_error( plot31a_get_planned_planting( $item['assignment_id'] ) ) ) : ?>
+                                <a href="<?php echo esc_url( plot31a_plan_revision_url( $item['assignment_id'] ) ); ?>">Revise plan</a>
+                                <br>
+                            <?php endif; ?>
+                            <details>
+                                <summary>Advanced records</summary>
+                                <a href="<?php echo esc_url( get_edit_post_link( $item['batch_id'] ) ); ?>">Batch</a>
+                                <br>
+                                <a href="<?php echo esc_url( get_edit_post_link( $item['assignment_id'] ) ); ?>">Assignment</a>
+                            </details>
                         </td>
 
                     </tr>

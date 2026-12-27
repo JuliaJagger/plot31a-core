@@ -255,9 +255,7 @@ function plot31a_render_transplant_workflow() {
                                         ); ?>>
 
                                         <?php echo esc_html(
-                                            get_the_title(
-                                                $source['batch_id']
-                                            ) .
+                                            plot31a_growing_crop_label( $source['batch_id'] ) .
                                             ' | ' .
                                             get_the_title(
                                                 $source['location_id']
@@ -1071,7 +1069,7 @@ if ( ! plot31a_event_location_is_available(
         $batch_id = (int) $source['batch_id'];
 
         $title = 'Transplanted — ' .
-            get_the_title( $batch_id ) .
+            plot31a_growing_crop_label( $batch_id ) .
             ' — ' .
             get_the_title( $to_id );
 

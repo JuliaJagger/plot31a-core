@@ -1400,6 +1400,19 @@ function plot31a_get_planned_planting( $assignment_id ) {
 }
 
 /**
+ * Human-readable crop label, independent of the batch's historical title.
+ */
+function plot31a_growing_crop_label( $batch_id ) {
+    $crop_id = absint( get_post_meta( $batch_id, '_plot31a_batch_crop_id', true ) );
+    $variety_id = absint( get_post_meta( $batch_id, '_plot31a_batch_variety_id', true ) );
+    $label = $crop_id ? get_the_title( $crop_id ) : 'Unknown crop';
+    if ( $variety_id ) {
+        $label .= ' — ' . get_the_title( $variety_id );
+    }
+    return $label;
+}
+
+/**
  * Display the planned planting completion form.
  */
 function plot31a_render_planting_completion(
@@ -1445,9 +1458,7 @@ function plot31a_render_planting_completion(
             <h2>
 
                 <?php echo esc_html(
-                    get_the_title(
-                        $event['batch_id']
-                    )
+                    plot31a_growing_crop_label( $event['batch_id'] )
                 ); ?>
 
             </h2>
@@ -2212,9 +2223,7 @@ function plot31a_render_clearance_editor(
             <h2>
 
                 <?php echo esc_html(
-                    get_the_title(
-                        $assignment['batch_id']
-                    )
+                    plot31a_growing_crop_label( $assignment['batch_id'] )
                 ); ?>
 
             </h2>
@@ -2541,24 +2550,12 @@ function plot31a_render_plan_revision(
             <h2>
 
                 <?php echo esc_html(
-                    get_the_title(
-                        $event['batch_id']
-                    )
+                    plot31a_growing_crop_label( $event['batch_id'] )
                 ); ?>
 
             </h2>
 
-            <p>
 
-                <strong>Destination:</strong>
-
-                <?php echo esc_html(
-                    get_the_title(
-                        $event['to_id']
-                    )
-                ); ?>
-
-            </p>
 
             <p>
 
@@ -2589,6 +2586,38 @@ function plot31a_render_plan_revision(
                     'plot31a_revise_plan_' .
                     $assignment_id
                 ); ?>
+
+                <p>
+                    <label for="revised_destination"><strong>Growing location</strong></label>
+                </p>
+                <select id="revised_destination" name="revised_destination">
+                    <?php
+                    $locations = plot31a_event_locations( 'planned' );
+                    $has_current = false;
+                    foreach ( $locations as $location ) {
+                        if ( (int) $location->ID === (int) $event['to_id'] ) {
+                            $has_current = true;
+                        }
+                    }
+                    if ( ! $has_current ) : ?>
+                        <option value="<?php echo esc_attr( $event['to_id'] ); ?>" selected>
+                            <?php echo esc_html( get_the_title( $event['to_id'] ) . ' (unavailable)' ); ?>
+                        </option>
+                    <?php endif; ?>
+                    <?php foreach ( $locations as $location ) :
+                        if ( ( 'transplanted' === $event['type'] &&
+                            (int) $location->ID === (int) $event['from_id'] ) ||
+                            ( (int) $location->ID !== (int) $event['to_id'] &&
+                              plot31a_feature_is_composting( $location->ID ) ) ) {
+                            continue;
+                        }
+                        ?>
+                        <option value="<?php echo esc_attr( $location->ID ); ?>"
+                            <?php selected( $event['to_id'], $location->ID ); ?>>
+                            <?php echo esc_html( get_the_title( $location->ID ) ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
 
                 <p>
 
@@ -2622,7 +2651,7 @@ function plot31a_render_plan_revision(
                             value="reschedule"
                             class="button button-primary">
 
-                        Save revised date
+                        Save revised plan
 
                     </button>
 
@@ -2726,6 +2755,7 @@ function plot31a_save_plan_revision() {
     $source_id = 0;
     $old_date = '';
     $destination_id = 0;
+    $old_destination_id = 0;
 
     try {
 
@@ -2749,14 +2779,32 @@ function plot31a_save_plan_revision() {
         $destination_id = (int)
             $event['to_id'];
 
+        $old_destination_id = $destination_id;
         $old_date = $event['date'];
 
         $new_date = $old_date;
 
         if ( 'reschedule' === $revision ) {
-if (
+            if ( isset( $_POST['revised_destination'] ) ) {
+                if ( ! is_string( $_POST['revised_destination'] ) ||
+                    ! ctype_digit( $_POST['revised_destination'] ) ) {
+                    throw new RuntimeException( 'Select a valid growing location.' );
+                }
+                $destination_id = absint( $_POST['revised_destination'] );
+            }
+
+            if ( $destination_id !== $old_destination_id && plot31a_feature_is_composting( $destination_id ) ) {
+                throw new RuntimeException( 'Choose a location that is not being used for compost.' );
+            }
+
+            if ( 'transplanted' === $event['type'] &&
+                $destination_id === (int) $event['from_id'] ) {
+                throw new RuntimeException( 'Choose a different destination from the source.' );
+            }
+
+            if (
     ! plot31a_event_location_is_available(
-        $event['to_id'],
+        $destination_id,
         'planned'
     ) ||
     (
@@ -2829,6 +2877,7 @@ if (
 
             $candidate = $event;
             $candidate['date'] = $new_date;
+            $candidate['to_id'] = $destination_id;
 
             $validation =
                 plot31a_assignment_validate_end(
@@ -2895,6 +2944,7 @@ if (
             if (
                 is_wp_error( $dependent ) ||
                 'cancel' === $revision ||
+                $destination_id !== $old_destination_id ||
                 plot31a_plan_date_before(
                     $dependent['date'],
                     $new_date
@@ -3001,6 +3051,13 @@ if (
 
         $changed = true;
 
+        if ( 'reschedule' === $revision && $destination_id !== $old_destination_id ) {
+            update_post_meta( $event_id, '_plot31a_event_to_id', $destination_id );
+            if ( absint( get_post_meta( $event_id, '_plot31a_event_to_id', true ) ) !== $destination_id ) {
+                throw new RuntimeException( 'The new growing location could not be saved.' );
+            }
+        }
+
         if ( $value !== get_post_meta(
             $event_id,
             $key,
@@ -3072,7 +3129,8 @@ if (
 
         if (
             is_wp_error( $updated ) ||
-            $updated['status'] !== $expected_status
+            $updated['status'] !== $expected_status ||
+            (int) $updated['location_id'] !== $destination_id
         ) {
 
             throw new RuntimeException(
@@ -3108,6 +3166,10 @@ if (
 
         if ( $changed ) {
 
+            if ( $destination_id !== $old_destination_id ) {
+                update_post_meta( $event_id, '_plot31a_event_to_id', $old_destination_id );
+            }
+
             update_post_meta(
                 $event_id,
                 '_plot31a_event_date',
@@ -3137,6 +3199,7 @@ if (
         }
 
         if ( $changed && (
+            absint( get_post_meta( $event_id, '_plot31a_event_to_id', true ) ) !== $old_destination_id ||
             $old_date !== get_post_meta(
                 $event_id,
                 '_plot31a_event_date',
@@ -3239,9 +3302,7 @@ function plot31a_render_record_clearance(
             <h2>
 
                 <?php echo esc_html(
-                    get_the_title(
-                        $assignment['batch_id']
-                    )
+                    plot31a_growing_crop_label( $assignment['batch_id'] )
                 ); ?>
 
             </h2>
@@ -3546,9 +3607,7 @@ function plot31a_save_clearance_event() {
                 'post_status' => 'draft',
                 'post_title' =>
                     'Cleared — ' .
-                    get_the_title(
-                        $assignment['batch_id']
-                    ) .
+                    plot31a_growing_crop_label( $assignment['batch_id'] ) .
                     ' — ' .
                     get_the_title(
                         $assignment['location_id']
