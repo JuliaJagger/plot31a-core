@@ -356,7 +356,7 @@ function plot31a_render_feature_overview() {
                             </tr>
 
 
-                            <?php if ( in_array( get_post_meta( $feature_id, '_plot31a_feature_type', true ), array( 'raised_bed', 'ground_bed' ), true ) ) : ?>
+                            <?php if ( plot31a_equipment_is_bed( $feature_id, true ) ) : ?>
                                 <tr>
                                     <th scope="row">Assigned cages</th>
                                     <td>

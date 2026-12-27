@@ -93,6 +93,7 @@ if ( ! isset( $views[$view] ) ) {
 
             $summary['status'] = $growing['status'];
             $summary['short'] = $growing['short'];
+            $summary['crop_names'] = $growing['crop_names'] ?? array();
             $summary['details'] = $growing['details'];
 
             $summary['repair'] = false;
@@ -267,7 +268,9 @@ if ( ! isset( $views[$view] ) ) {
                             $height,
                             $summary['short'],
                             '',
-                            $item['geometry']['rotation']
+                            $item['geometry']['rotation'],
+                            $summary['crop_names'] ?? array(),
+                            'growing' === $view && plot31a_equipment_is_bed( $feature->ID, true )
                         );
 
                         ?>
@@ -298,7 +301,7 @@ wp_enqueue_script(
         dirname( __DIR__ ) . '/plot31a-core.php'
     ),
     array(),
-    '1.2.5',
+    '1.2.15',
     true
 );
 
@@ -455,6 +458,7 @@ function plot31a_public_map_growing_summary( $feature_id ) {
             count( $active_crops ) > 1
                 ? count( $active_crops ) . ' crops'
                 : reset( $active_crops );
+        $summary['crop_names'] = array_values( $active_crops );
 
     } elseif ( $planned ) {
 
@@ -464,6 +468,7 @@ function plot31a_public_map_growing_summary( $feature_id ) {
             count( $planned_crops ) > 1
                 ? count( $planned_crops ) . ' crops'
                 : reset( $planned_crops );
+        $summary['crop_names'] = array_values( $planned_crops );
     }
 
     $summary['details'] =
@@ -483,6 +488,7 @@ function plot31a_public_map_growing_summary( $feature_id ) {
     if ( plot31a_feature_is_composting( $feature_id ) ) {
         $summary['status'] = 'compost';
         $summary['short'] = 'Compost';
+        unset( $summary['crop_names'] );
         $summary['details'] = 'Temporary use: composting; ' . $summary['details'];
     }
 

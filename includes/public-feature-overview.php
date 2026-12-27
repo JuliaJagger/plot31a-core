@@ -410,7 +410,7 @@ if ( $map_url ) {
                         </tr>
 
 
-                            <?php if ( in_array( get_post_meta( $feature_id, '_plot31a_feature_type', true ), array( 'raised_bed', 'ground_bed' ), true ) ) : ?>
+                            <?php if ( plot31a_equipment_is_bed( $feature_id, true ) ) : ?>
                                 <tr>
                                     <th scope="row" style="text-align:left;padding:10px 5px;">Assigned cages</th>
                                     <td style="padding:10px 5px;">

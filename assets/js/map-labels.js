@@ -65,6 +65,102 @@
                 return lines;
             }
 
+            // Growing labels give the crop names priority over the bed name.
+            // Keep the old fitting behaviour for construction/development labels.
+            let cropNames = [];
+            try {
+                const names = JSON.parse(label.getAttribute('data-crop-names') || '[]');
+                if (Array.isArray(names)) cropNames = names;
+            } catch (error) {}
+            const cropCount = Number(label.getAttribute('data-crop-count')) || 0;
+            const compactTitle = label.getAttribute('data-compact-title') === '1';
+
+            if (compactTitle || cropCount > 0) {
+                const maximumSize = width < 127 ? 20 : 28;
+                const titleMaximum = compactTitle ? Math.floor(maximumSize * 0.72) : maximumSize;
+
+                // Keep multi-word names together whenever they fit on a line.
+                function wrapCropNames(names) {
+                    const lines = [];
+                    let line = '';
+                    for (const name of names) {
+                        const candidate = line ? line + ', ' + name : name;
+                        if (measure(candidate) <= availableWidth) {
+                            line = candidate;
+                            continue;
+                        }
+                        if (line) lines.push(line);
+                        line = '';
+                        if (measure(name) <= availableWidth) {
+                            line = name;
+                        } else {
+                            const parts = wrap(name);
+                            if (!parts) return null;
+                            lines.push(...parts);
+                        }
+                    }
+                    if (line) lines.push(line);
+                    return lines;
+                }
+
+                function fitGrowing(text, minimumSize) {
+                    for (let titleSize = titleMaximum; titleSize >= 10; titleSize--) {
+                        label.setAttribute('font-size', titleSize);
+                        const titleLines = wrap(title);
+                        if (!titleLines) continue;
+                        const headingHeight = titleSize * 1.15 * titleLines.length;
+                        if (headingHeight > availableHeight) continue;
+
+                        for (let size = maximumSize; size >= minimumSize; size--) {
+                            if (compactTitle && (Array.isArray(text) ? text.length : text) && titleSize >= size) continue;
+                            label.setAttribute('font-size', size);
+                            const cropLines = Array.isArray(text) ? wrapCropNames(text) : wrap(text);
+                            if (!cropLines) continue;
+                            const lines = titleLines.map(line => ({text: line, size: titleSize}));
+                            lines.push(...cropLines.map(line => ({text: line, size})));
+                            if (headingHeight + cropLines.length * size * 1.15 <= availableHeight) {
+                                return lines;
+                            }
+                        }
+                    }
+                    return null;
+                }
+
+                // Prefer all names, but never shrink several crop names below
+                // the previous minimum readable secondary label size.
+                let lines = cropCount
+                    ? fitGrowing(cropNames, cropCount > 1 ? 18 : 15)
+                    : fitGrowing(secondary, 14);
+
+                if (!lines && cropCount) {
+                    const countLabel = cropCount + (cropCount === 1 ? ' crop' : ' crops');
+                    lines = fitGrowing(countLabel, 12);
+                }
+
+                if (lines) {
+                    label.textContent = '';
+                    label.setAttribute('font-size', maximumSize);
+                    label.setAttribute('x', centreX);
+                    label.setAttribute('y', centreY);
+
+                    const totalHeight = lines.reduce((sum, line) => sum + line.size * 1.15, 0);
+                    let top = centreY - totalHeight / 2;
+                    lines.forEach(function (line) {
+                        const lineHeight = line.size * 1.15;
+                        const tspan = document.createElementNS(namespace, 'tspan');
+                        tspan.setAttribute('x', centreX);
+                        tspan.setAttribute('y', top + lineHeight / 2);
+                        tspan.setAttribute('font-size', line.size);
+                        tspan.textContent = line.text;
+                        label.appendChild(tspan);
+                        top += lineHeight;
+                    });
+                    return;
+                }
+                // A severely undersized footprint may not even fit the count.
+                // Preserve the existing title-only fallback for that case.
+            }
+
             function findFit(includeSecondary) {
 
                 const maximumSize = width < 127 ? 20 : 28;

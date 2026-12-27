@@ -354,6 +354,7 @@ function plot31a_map_growing_summary( $feature_id ) {
         $summary['short'] = count( $active_crops ) > 1
             ? count( $active_crops ) . ' crops'
             : reset( $active_crops );
+        $summary['crop_names'] = array_values( $active_crops );
 
     } elseif ( ! empty( $planned ) ) {
 
@@ -362,6 +363,7 @@ function plot31a_map_growing_summary( $feature_id ) {
         $summary['short'] = count( $planned_crops ) > 1
             ? count( $planned_crops ) . ' crops'
             : reset( $planned_crops );
+        $summary['crop_names'] = array_values( $planned_crops );
     }
 
     $summary['details'] =
@@ -374,6 +376,7 @@ function plot31a_map_growing_summary( $feature_id ) {
 
         $summary['status'] = 'review';
         $summary['short'] = 'Review';
+        unset( $summary['crop_names'] );
 
         $summary['details'] .=
             ' | Assignments requiring review: ' . $review;
@@ -382,6 +385,7 @@ function plot31a_map_growing_summary( $feature_id ) {
     if ( plot31a_feature_is_composting( $feature_id ) ) {
         $summary['status'] = 'compost';
         $summary['short'] = 'Compost';
+        unset( $summary['crop_names'] );
         $summary['details'] = 'Temporary use: composting; ' . $summary['details'];
     }
 
@@ -503,6 +507,7 @@ function plot31a_map_feature_summary(
         $summary['status'] = $growing['status'];
 
         $summary['short'] = $growing['short'];
+        $summary['crop_names'] = $growing['crop_names'] ?? array();
 
         $summary['details'] .= ' | ' . $growing['details'];
     }
@@ -538,7 +543,9 @@ function plot31a_render_fitted_map_label(
     $height,
     $secondary = '',
     $id = '',
-    $angle = 0
+    $angle = 0,
+    $crop_names = array(),
+    $compact_title = false
 ) {
     // Fit an upright label inside the rotated footprint, rather than rotating its text.
     $cx = $x + $width / 2;
@@ -563,6 +570,9 @@ function plot31a_render_fitted_map_label(
         class="plot31a-fitted-label"
         data-title="<?php echo esc_attr( $title ); ?>"
         data-secondary="<?php echo esc_attr( $secondary ); ?>"
+        data-crop-names="<?php echo esc_attr( wp_json_encode( $crop_names ) ); ?>"
+        data-crop-count="<?php echo esc_attr( count( $crop_names ) ); ?>"
+        data-compact-title="<?php echo $compact_title ? '1' : '0'; ?>"
         data-x="<?php echo esc_attr( $x ); ?>"
         data-y="<?php echo esc_attr( $y ); ?>"
         data-width="<?php echo esc_attr( $width ); ?>"
@@ -589,212 +599,13 @@ function plot31a_render_fitted_map_label(
  * Fit text to the available dimensions.
  */
 function plot31a_map_label_script() {
-    ?>
-
-    <script>
-    (function () {
-
-        const namespace = 'http://www.w3.org/2000/svg';
-
-        window.plot31aFitMapLabel = function (
-            label, x, y, width, height
-        ) {
-
-            const title =
-                label.getAttribute('data-title') || '';
-
-            const secondary =
-                label.getAttribute('data-secondary') || '';
-
-            const availableWidth = Math.max(1, width - 10);
-            const availableHeight = Math.max(1, height - 10);
-
-            const centreX = x + width / 2;
-            const centreY = y + height / 2;
-
-            function measure(text) {
-
-                label.textContent = text;
-
-                return label.getComputedTextLength();
-            }
-
-            function wrap(text) {
-
-                if (!text.trim()) {
-                    return [];
-                }
-
-                const words = text.trim().split(/\s+/);
-
-                const lines = [];
-
-                let line = '';
-
-                for (const word of words) {
-
-                    if (measure(word) > availableWidth) {
-                        return null;
-                    }
-
-                    const candidate = line
-                        ? line + ' ' + word
-                        : word;
-
-                    if (
-                        line &&
-                        measure(candidate) > availableWidth
-                    ) {
-                        lines.push(line);
-                        line = word;
-                    } else {
-                        line = candidate;
-                    }
-                }
-
-                if (line) {
-                    lines.push(line);
-                }
-
-                return lines;
-            }
-
-            function findFit(includeSecondary) {
-
-                const maximumSize = width < 127 ? 20 : 28;
-
-                for (
-                    let size = maximumSize;
-                    size >= 10;
-                    size -= 1.25
-                ) {
-
-                    label.setAttribute('font-size', size);
-
-                    const titleLines = wrap(title);
-
-                    if (!titleLines) {
-                        continue;
-                    }
-
-                    let lines = titleLines;
-
-                    if (includeSecondary && secondary) {
-
-                        const extraLines = wrap(secondary);
-
-                        if (!extraLines) {
-                            continue;
-                        }
-
-                        lines = lines.concat(extraLines);
-                    }
-
-                    const lineHeight = size * 1.15;
-
-                    if (
-                        lines.length * lineHeight <=
-                        availableHeight
-                    ) {
-
-                        return {
-                            lines: lines,
-                            size: size,
-                            lineHeight: lineHeight
-                        };
-                    }
-                }
-
-                return null;
-            }
-
-            let result = secondary
-                ? findFit(true)
-                : findFit(false);
-
-            if (secondary && (!result || result.size < 18)) {
-                result = findFit(false);
-            }
-
-            if (!result) {
-
-                label.setAttribute('font-size', 10);
-
-                const characters = Array.from(title);
-
-                let shortened = title;
-
-                while (
-                    characters.length &&
-                    measure(shortened) > availableWidth
-                ) {
-                    characters.pop();
-                    shortened = characters.join('') + '…';
-                }
-
-                if (
-                    measure(shortened) > availableWidth ||
-                    availableHeight < 11.5
-                ) {
-                    shortened = '';
-                }
-
-                result = {
-                    lines: [shortened],
-                    size: 10,
-                    lineHeight: 11.5
-                };
-            }
-
-            label.textContent = '';
-
-            label.setAttribute('font-size', result.size);
-
-            label.setAttribute('x', centreX);
-            label.setAttribute('y', centreY);
-
-            const startY =
-                centreY -
-                (result.lines.length - 1) *
-                result.lineHeight / 2;
-
-            result.lines.forEach(function (line, index) {
-
-                const tspan = document.createElementNS(
-                    namespace,
-                    'tspan'
-                );
-
-                tspan.setAttribute('x', centreX);
-
-                tspan.setAttribute(
-                    'y',
-                    startY + index * result.lineHeight
-                );
-
-                tspan.textContent = line;
-
-                label.appendChild(tspan);
-            });
-        };
-
-        document.querySelectorAll(
-            '.plot31a-fitted-label'
-        ).forEach(function (label) {
-
-            window.plot31aFitMapLabel(
-                label,
-                Number(label.getAttribute('data-x')),
-                Number(label.getAttribute('data-y')),
-                Number(label.getAttribute('data-width')),
-                Number(label.getAttribute('data-height'))
-            );
-        });
-
-    })();
-    </script>
-
-    <?php
+    wp_enqueue_script(
+        'plot31a-map-labels',
+        plugins_url( 'assets/js/map-labels.js', dirname( __DIR__ ) . '/plot31a-core.php' ),
+        array(),
+        '1.2.15',
+        true
+    );
 }
 
 /**
@@ -1026,7 +837,9 @@ if ( ! plot31a_map_feature_is_visible(
                     $height,
                     $summary['short'],
                     '',
-                    $item['geometry']['rotation']
+                    $item['geometry']['rotation'],
+                    $summary['crop_names'] ?? array(),
+                    'growing' === $view && plot31a_equipment_is_bed( $feature->ID, true )
                 );
                 
                 ?>
