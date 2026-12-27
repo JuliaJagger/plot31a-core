@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Plot31a Core
  * Description: Custom allotment management functionality for Plot31a.
- * Version: 1.2.11
+ * Version: 1.2.13
  * Author: Plot31a
  * Requires at least: 6.6
  * Requires PHP: 8.1
@@ -292,9 +292,7 @@ $links['Record planting'] =
                 'Crop Overview',
                 'Crop Catalogue',
                 'Crop Varieties',
-                'Growing Batches',
-                'Growing Events',
-                'Location Assignments',
+
             ),
         ),
 
@@ -303,7 +301,6 @@ $links['Record planting'] =
             'items' => array(
                 'Record a harvest',
                 'Harvests',
-                'Crop Costs',
             ),
             'description' =>
                 'Select Harvested when recording a harvest event.',
@@ -583,9 +580,7 @@ function plot31a_organise_admin_menu() {
         'Crop Catalogue',
         'Crop Varieties',
         'Crop Overview',
-        'Growing Batches',
-        'Growing Events',
-        'Location Assignments',
+
         'Harvests',
 
         // Finances.
@@ -594,6 +589,11 @@ function plot31a_organise_admin_menu() {
         'Crop Costs',
         'Manage Cost Allocations',
     );
+
+    // Keep the underlying post types and direct edit links available.
+    foreach ( array( 'plot31a_batch', 'plot31a_event', 'plot31a_assignment' ) as $type ) {
+        remove_submenu_page( $parent, 'edit.php?post_type=' . $type );
+    }
 
     $remaining = $submenu[ $parent ];
     $ordered   = array();
