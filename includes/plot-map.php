@@ -214,7 +214,7 @@ function plot31a_map_view_legend( $view ) {
             ),
             'not_applicable' => array(
                 'label' => 'Not a growing location',
-                'colour' => '#eeeeee',
+                'colour' => '#a6a6a6',
             ),
         );
     }
@@ -228,7 +228,6 @@ $display_statuses = array(
     'planned',
     'under_construction',
     'ready',
-    'not_applicable',
 );
 
 foreach ( $display_statuses as $status ) {
@@ -831,6 +830,8 @@ if ( ! plot31a_map_feature_is_visible(
             $fields,
             $covers
         );
+
+        if ( 'construction' === $view && 'not_applicable' === $summary['status'] ) continue;
 
         $item = array(
             'feature' => $feature,

@@ -163,6 +163,17 @@ function plot31a_timeline_selected_year() {
     return $year;
 }
 
+/** Enhance the year links without changing the server-rendered calendar or its access rules. */
+function plot31a_enqueue_timeline_navigation() {
+    wp_enqueue_script(
+        'plot31a-timeline-navigation',
+        plugins_url( 'assets/js/timeline-navigation.js', dirname( __DIR__ ) . '/plot31a-core.php' ),
+        array(),
+        '1.2.6',
+        true
+    );
+}
+
 /**
  * Render the growing timeline.
  */
@@ -206,7 +217,9 @@ function plot31a_render_growing_timeline( $feature_id ) {
 
     <h2>Growing Timeline</h2>
 
-    <form method="get"
+    <?php plot31a_enqueue_timeline_navigation(); ?>
+    <div class="plot31a-timeline-year-panel" data-feature-id="<?php echo esc_attr( $feature_id ); ?>" data-timeline-view="admin" data-year="<?php echo esc_attr( $year ); ?>">
+    <form method="get" data-plot31a-year-form
           action="<?php echo esc_url(
               admin_url( 'admin.php' )
           ); ?>">
@@ -246,7 +259,7 @@ function plot31a_render_growing_timeline( $feature_id ) {
 
         <?php if ( $year > 1900 ) : ?>
 
-            <a class="button"
+            <a class="button" data-plot31a-year-link="previous"
                href="<?php echo esc_url(
                    add_query_arg(
                        'timeline_year',
@@ -271,7 +284,7 @@ function plot31a_render_growing_timeline( $feature_id ) {
 
         <?php if ( $year < 2200 ) : ?>
 
-            <a class="button"
+            <a class="button" data-plot31a-year-link="next"
                href="<?php echo esc_url(
                    add_query_arg(
                        'timeline_year',
@@ -296,9 +309,9 @@ function plot31a_render_growing_timeline( $feature_id ) {
         $assignments,
         $year
     );
-    
     ?>
-
+    <div class="plot31a-timeline-status" role="status" aria-live="polite"></div>
+    </div>
     <?php
 }
 

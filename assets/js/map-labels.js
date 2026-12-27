@@ -199,16 +199,38 @@ function fitAllLabels() {
     });
 }
 
-if (document.readyState === 'loading') {
-
-    document.addEventListener(
-        'DOMContentLoaded',
-        fitAllLabels
-    );
-
-} else {
-
+function initPublicGrids() {
+    const storageKey = 'plot31a-public-grid-visible';
+    let enabled = false;
+    try { enabled = window.sessionStorage.getItem(storageKey) === '1'; } catch (error) {}
+    const controls = [];
+    document.querySelectorAll('.plot31a-public-map').forEach(function (map) {
+        const checkbox = map.querySelector('.plot31a-public-grid-toggle');
+        const grid = map.querySelector('.plot31a-public-grid');
+        if (checkbox && grid) controls.push({checkbox, grid});
+    });
+    function update(visible) {
+        controls.forEach(function (control) {
+            control.checkbox.checked = visible;
+            control.grid.style.display = visible ? '' : 'none';
+        });
+    }
+    update(enabled);
+    controls.forEach(function (control) {
+        control.checkbox.addEventListener('change', function () {
+            update(control.checkbox.checked);
+            try { window.sessionStorage.setItem(storageKey, control.checkbox.checked ? '1' : '0'); } catch (error) {}
+        });
+    });
+}
+function initMap() {
     fitAllLabels();
+    initPublicGrids();
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMap);
+} else {
+    initMap();
 }
 
 if (document.fonts && document.fonts.ready) {

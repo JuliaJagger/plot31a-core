@@ -301,6 +301,8 @@ if ( ! plot31a_public_display_allowed() ) {
 
         <h2>Growing Timeline</h2>
 
+        <?php plot31a_enqueue_timeline_navigation(); ?>
+        <div class="plot31a-timeline-year-panel" data-feature-id="<?php echo esc_attr( $feature_id ); ?>" data-timeline-view="public" data-year="<?php echo esc_attr( $year ); ?>">
         <nav aria-label="Growing timeline year"
              style="display:flex;
                     justify-content:space-between;
@@ -311,7 +313,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
             <?php if ( $year > 1900 ) : ?>
 
-                <a href="<?php echo esc_url(
+                <a data-plot31a-year-link="previous" href="<?php echo esc_url(
                     add_query_arg(
                         'timeline_year',
                         $year - 1
@@ -332,7 +334,7 @@ if ( ! plot31a_public_display_allowed() ) {
 
             <?php if ( $year < 2200 ) : ?>
 
-                <a href="<?php echo esc_url(
+                <a data-plot31a-year-link="next" href="<?php echo esc_url(
                     add_query_arg(
                         'timeline_year',
                         $year + 1
@@ -702,6 +704,9 @@ if ( ! plot31a_public_display_allowed() ) {
 
             </table>
 
+        </div>
+
+        <div class="plot31a-timeline-status" role="status" aria-live="polite"></div>
         </div>
 
         <p style="font-size:0.85em;">

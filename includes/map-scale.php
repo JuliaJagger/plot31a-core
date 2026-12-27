@@ -212,12 +212,18 @@ function plot31a_scale_background( $grid = false ) {
     printf( '<rect x="0" y="0" width="%d" height="%d" fill="#afd38c" stroke="#6c8252" stroke-width="2.5"/>', $w, $h );
     printf( '<rect x="%d" y="%d" width="%d" height="%d" fill="#c6c5c0" stroke="#777" stroke-width="2"><title>Paving slabs</title></rect>',
         $s['pave_x'], $s['pave_y'], $s['pave_w'], $s['pave_h'] );
-    if ( $grid ) {
-        echo '<g id="plot31a-scale-grid" stroke-width=".5" pointer-events="none">';
-        for ( $x = 25; $x < $w; $x += 25 ) printf( '<path d="M%d 0V%d" stroke="%s" stroke-opacity="%s"/>', $x, $h, $x % 100 === 0 ? '#000' : '#4e6450', $x % 100 === 0 ? '1' : '.52' );
-        for ( $y = 25; $y < $h; $y += 25 ) printf( '<path d="M0 %dH%d" stroke="%s" stroke-opacity="%s"/>', $y, $w, $y % 100 === 0 ? '#000' : '#4e6450', $y % 100 === 0 ? '1' : '.52' );
-        echo '</g>';
-    }
+    if ( $grid ) plot31a_scale_grid();
+}
+
+/** Same grid spacing and colours in the editor and public map. */
+function plot31a_scale_grid( $public = false ) {
+    $w = plot31a_scale_width(); $h = plot31a_scale_height();
+    echo $public
+        ? '<g class="plot31a-public-grid" style="display:none" stroke-width=".5" pointer-events="none" aria-hidden="true">'
+        : '<g id="plot31a-scale-grid" stroke-width=".5" pointer-events="none">';
+    for ( $x = 25; $x < $w; $x += 25 ) printf( '<path d="M%d 0V%d" stroke="%s" stroke-opacity="%s"/>', $x, $h, $x % 100 === 0 ? '#000' : '#4e6450', $x % 100 === 0 ? '1' : '.52' );
+    for ( $y = 25; $y < $h; $y += 25 ) printf( '<path d="M0 %dH%d" stroke="%s" stroke-opacity="%s"/>', $y, $w, $y % 100 === 0 ? '#000' : '#4e6450', $y % 100 === 0 ? '1' : '.52' );
+    echo '</g>';
 }
 function plot31a_scale_annotations() {
     $s = plot31a_scale_surfaces(); $w = plot31a_scale_width(); $h = plot31a_scale_height();

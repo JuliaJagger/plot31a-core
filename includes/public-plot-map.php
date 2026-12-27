@@ -98,6 +98,8 @@ if ( ! isset( $views[$view] ) ) {
             $summary['repair'] = false;
         }
 
+        if ( 'construction' === $view && 'not_applicable' === $summary['status'] ) continue;
+
         if ( 'home' === $summary['type'] ) {
             continue;
         }
@@ -164,6 +166,12 @@ if ( ! isset( $views[$view] ) ) {
 </nav>
         <p style="text-align:center;font-size:.9em;">Plot: <?php echo esc_html( plot31a_scale_metres( 1800 ) . ' × ' . plot31a_scale_metres( 570 ) ); ?>.
             Positions and features without measurements may be approximate.</p>
+        <p style="text-align:center;margin:0 0 12px;">
+            <label style="cursor:pointer;">
+                <input type="checkbox" class="plot31a-public-grid-toggle" autocomplete="off">
+                Show 25 cm grid (black lines every metre)
+            </label>
+        </p>
         <div style="overflow-x:auto;">
 
             <svg viewBox="<?php echo esc_attr( plot31a_scale_viewbox() ); ?>"
@@ -174,7 +182,7 @@ if ( ! isset( $views[$view] ) ) {
                  style="display:block; width:100%;
                         min-width:600px; height:auto;">
 
-                <?php plot31a_scale_background(); ?>
+                <?php plot31a_scale_background(); plot31a_scale_grid( true ); ?>
 
                 <?php foreach ( $mapped as $item ) :
 
@@ -290,7 +298,7 @@ wp_enqueue_script(
         dirname( __DIR__ ) . '/plot31a-core.php'
     ),
     array(),
-    '1.2.0',
+    '1.2.5',
     true
 );
 
