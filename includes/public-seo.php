@@ -55,7 +55,13 @@ function plot31a_seo_routes_ready() {
     return true;
 }
 
+function plot31a_seo_sitemap_route_pattern() {
+    // Core sitemap provider routes match letters only; Plot31a has digits.
+    return '^wp-sitemap-(plot31acrops|plot31afeatures)-([0-9]+)\.xml$';
+}
+
 function plot31a_seo_register_routes() {
+    add_rewrite_rule( plot31a_seo_sitemap_route_pattern(), 'index.php?sitemap=$matches[1]&paged=$matches[2]', 'top' );
     foreach ( plot31a_seo_configs() as $config ) {
         add_rewrite_rule( plot31a_seo_route_pattern( $config ), 'index.php?pagename=' . $config['page'] . '&' . $config['route'] . '=$matches[1]', 'top' );
     }
@@ -68,9 +74,12 @@ add_filter( 'query_vars', function ( $vars ) {
 
 // Soft flush once on upgrade, never for every visitor and never edit .htaccess.
 add_action( 'admin_init', function () {
-    if ( ! current_user_can( 'manage_options' ) || ! get_option( 'permalink_structure' ) || ( '2' === get_option( 'plot31a_seo_routes_version' ) && plot31a_seo_routes_ready() ) ) return;
+    if ( ! current_user_can( 'manage_options' ) || ! get_option( 'permalink_structure' ) ) return;
+    $rules = get_option( 'rewrite_rules', array() );
+    if ( '3' === get_option( 'plot31a_seo_routes_version' ) && plot31a_seo_routes_ready()
+        && is_array( $rules ) && isset( $rules[ plot31a_seo_sitemap_route_pattern() ] ) ) return;
     flush_rewrite_rules( false );
-    update_option( 'plot31a_seo_routes_version', '2', false );
+    update_option( 'plot31a_seo_routes_version', '3', false );
 } );
 
 /** Resolve public record slugs, with an exact match taking precedence over old numbered links. */
