@@ -136,7 +136,7 @@ function plot31a_render_transplant_workflow() {
         ">
 
             <form id="plot31a-transplant-form"
-                  method="post"
+                  method="post" enctype="multipart/form-data"
                   action="<?php echo esc_url(
                       admin_url( 'admin-post.php' )
                   ); ?>">
@@ -548,6 +548,7 @@ data-planned-only="<?php echo esc_attr(
                     </tr>
 
                 </table>
+                <?php plot31a_diary_fields( 0, false, 'transplant[state]' ); ?>
 
                 <button type="submit"
                         class="button button-primary">
@@ -1311,6 +1312,11 @@ if ( ! plot31a_event_location_is_available(
             throw new RuntimeException(
                 'The source assignment failed validation.'
             );
+        }
+
+        if ( 'actual' === $data['state'] ) {
+            $diary_saved = plot31a_diary_save_fields( $event_id, $data['notes'] );
+            if ( is_wp_error( $diary_saved ) ) throw new RuntimeException( $diary_saved->get_error_message() );
         }
 
     } catch ( Throwable $exception ) {

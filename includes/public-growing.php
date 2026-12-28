@@ -720,6 +720,7 @@ if ( ! plot31a_public_display_allowed() ) {
             $items,
             $crop_page_url
         );
+        plot31a_render_public_diary( $items );
 
         ?>
 
@@ -883,6 +884,9 @@ function plot31a_render_public_growing_tables(
 
                                             </div>
 
+                                        <?php endif; ?>
+                                        <?php if ( in_array( $status, array( 'active', 'completed' ), true ) ) : ?>
+                                            <div><a href="<?php echo esc_url( plot31a_diary_public_link( $item['batch_id'] ) ); ?>">Growing diary</a></div>
                                         <?php endif; ?>
 
                                     </th>
@@ -1304,11 +1308,7 @@ function plot31a_render_public_crop_link(
     ?>
 
     <a href="<?php echo esc_url(
-        add_query_arg(
-            'plot31a_crop_id',
-            absint( $crop_id ),
-            $crop_page_url
-        )
+        plot31a_seo_detail_url( 'crop', $crop_id, $crop_page_url )
     ); ?>">
 
         <?php echo esc_html( $label ); ?>

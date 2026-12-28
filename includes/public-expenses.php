@@ -796,22 +796,14 @@ function plot31a_render_public_expense_destinations(
                                                         $feature_page_url
                                                     ) {
 
-                                                        $link = add_query_arg(
-                                                            'plot31a_feature_id',
-                                                            $item['target_id'],
-                                                            $feature_page_url
-                                                        );
+                                                        $link = plot31a_seo_detail_url( 'feature', $item['target_id'], $feature_page_url );
 
                                                     } elseif (
                                                         'crop_season' === $item['type'] &&
                                                         $crop_page_url
                                                     ) {
 
-                                                        $link = add_query_arg(
-                                                            'plot31a_crop_id',
-                                                            $item['target_id'],
-                                                            $crop_page_url
-                                                        );
+                                                        $link = plot31a_seo_detail_url( 'crop', $item['target_id'], $crop_page_url );
                                                     }
 
                                                     ?>

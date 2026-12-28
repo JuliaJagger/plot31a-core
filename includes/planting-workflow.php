@@ -149,7 +149,7 @@ function plot31a_render_planting_workflow() {
         ">
 
             <form id="plot31a-planting-form"
-                  method="post"
+                  method="post" enctype="multipart/form-data"
                   action="<?php echo esc_url(
                       admin_url( 'admin-post.php' )
                   ); ?>">
@@ -578,6 +578,7 @@ data-planned-only="<?php echo esc_attr(
                     </tr>
 
                 </table>
+                <?php plot31a_diary_fields( 0, false, 'planting[state]' ); ?>
 
                 <button type="submit"
                         class="button button-primary">
@@ -1260,6 +1261,11 @@ if ( '' !== $expected_clearance ) {
             );
         }
 
+        if ( 'actual' === $data['state'] ) {
+            $diary_saved = plot31a_diary_save_fields( $event_id, $data['notes'] );
+            if ( is_wp_error( $diary_saved ) ) throw new RuntimeException( $diary_saved->get_error_message() );
+        }
+
     } catch ( Throwable $exception ) {
 
         $error = $exception instanceof RuntimeException
@@ -1540,7 +1546,7 @@ function plot31a_render_planting_completion(
 
             </div>
 
-            <form method="post"
+            <form method="post" enctype="multipart/form-data"
                   action="<?php echo esc_url(
                       admin_url( 'admin-post.php' )
                   ); ?>">
@@ -1623,6 +1629,8 @@ function plot31a_render_planting_completion(
                     <?php endforeach; ?>
 
                 </select>
+
+                <?php plot31a_diary_fields(); ?>
 
                 <p>
 
@@ -2046,6 +2054,10 @@ if ( $transplant_source_id ) {
         );
     }
 }
+        $diary_saved = plot31a_diary_save_fields( $event_id );
+        if ( is_wp_error( $diary_saved ) ) {
+            throw new RuntimeException( $diary_saved->get_error_message() );
+        }
     } catch ( Throwable $exception ) {
 
         $error = $exception instanceof RuntimeException
@@ -3319,7 +3331,7 @@ function plot31a_render_record_clearance(
 
             </p>
 
-            <form method="post"
+            <form method="post" enctype="multipart/form-data"
                   action="<?php echo esc_url(
                       admin_url( 'admin-post.php' )
                   ); ?>">
@@ -3375,6 +3387,7 @@ function plot31a_render_record_clearance(
                     name="clearance_notes"
                     rows="4"
                     class="large-text"></textarea>
+                <?php plot31a_diary_fields( 0, false ); ?>
 
                 <p>
 
@@ -3697,6 +3710,9 @@ function plot31a_save_clearance_event() {
                 'The growing assignment could not be completed.'
             );
         }
+
+        $diary_saved = plot31a_diary_save_fields( $event_id, $notes );
+        if ( is_wp_error( $diary_saved ) ) throw new RuntimeException( $diary_saved->get_error_message() );
 
     } catch ( Throwable $exception ) {
 

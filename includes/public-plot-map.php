@@ -208,13 +208,7 @@ if ( ! isset( $views[$view] ) ) {
 ) : ?>
 
     <a href="<?php echo esc_url(
-        add_query_arg(
-            array(
-                'plot31a_feature_id' => $feature->ID,
-                'plot31a_view'       => $view,
-            ),
-            $feature_page_url
-        )
+        plot31a_seo_detail_url( 'feature', $feature->ID, $feature_page_url, array( 'plot31a_view' => $view ) )
     ); ?>"
        aria-label="<?php echo esc_attr(
            'View ' . $feature->post_title

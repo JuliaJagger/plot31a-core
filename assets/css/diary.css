@@ -1,0 +1,26 @@
+.plot31a-diary{max-width:900px}
+.plot31a-diary-entry,.plot31a-diary-fields{border:1px solid #d8ded3;border-radius:8px;padding:16px;margin:16px 0;overflow-wrap:anywhere}
+.plot31a-diary-entry h3{margin:0 0 6px}
+.plot31a-diary-meta{color:#52634b;font-size:.9em;margin:4px 0}
+.plot31a-diary-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin:12px 0}
+.plot31a-diary-gallery img,.plot31a-diary-existing img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:5px}
+.plot31a-diary-gallery button{width:100%;margin-top:4px}
+.plot31a-diary-existing{display:inline-block;width:140px;max-width:100%;margin:6px;vertical-align:top}
+.plot31a-diary-fields textarea,.plot31a-comment-form textarea,.plot31a-comment-form input,.plot31a-comment-form select{box-sizing:border-box;width:100%;max-width:600px;display:block}
+.plot31a-diary-comments{margin-top:16px}
+.plot31a-diary-comments summary{cursor:pointer;font-weight:600}
+.plot31a-diary-comment{border-top:1px solid #d8ded3;margin-top:12px;padding-top:10px;overflow-wrap:anywhere}
+.plot31a-comment-form button{min-height:40px}
+@media(max-width:600px){.plot31a-diary-fields,.plot31a-diary-entry{padding:12px}.plot31a-diary-fields input[type=file]{max-width:100%}.plot31a-diary-fields textarea{font-size:16px}}
+
+.plot31a-comment-form .plot31a-comment-optin{display:flex;align-items:flex-start;gap:8px}
+.plot31a-comment-form .plot31a-comment-optin input[type=checkbox]{display:inline-block;width:auto;flex:none;margin-top:.3em}
+.plot31a-subscribe-after-comment{margin-top:16px;padding-top:12px;border-top:1px solid #d8ded3}
+
+.plot31a-crop-card{display:flex;flex-direction:column;border:1px solid #ddd;border-radius:10px;overflow:hidden}
+.plot31a-crop-card-main{display:block;flex:1;text-decoration:none;color:inherit}
+.plot31a-crop-card-diary{display:block;margin:0 16px 16px;padding:9px 12px;background:#50644b;color:#fff!important;border-radius:5px;text-align:center;font-weight:600;text-decoration:none}
+.plot31a-crop-card-diary:hover,.plot31a-crop-card-diary:focus-visible{background:#354832;text-decoration:underline}
+.plot31a-diary-nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0 24px}
+.plot31a-diary-comments summary{width:fit-content;color:#40573b;padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.plot31a-diary-comments summary:focus-visible,.plot31a-crop-card-diary:focus-visible{outline:2px solid #40573b;outline-offset:3px}

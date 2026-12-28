@@ -418,6 +418,7 @@ function plot31a_render_location_assignment_table( $items ) {
 
                         <td>
 
+                            <?php plot31a_diary_admin_links( $item ); ?>
                             <details>
                                 <summary>Advanced records</summary>
                                 <a href="<?php echo esc_url( get_edit_post_link( $batch_id ) ); ?>">Batch</a>

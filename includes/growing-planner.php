@@ -643,6 +643,9 @@ function plot31a_render_planner_table(
 <br>
                             <?php endif; ?>
 
+                            <?php if ( 'actual' === $record['state'] ) : ?>
+                                <a href="<?php echo esc_url( plot31a_diary_url( $record['batch_id'], 0, $record['event_id'] ) ); ?>">Edit diary notes and photos</a><br>
+                            <?php endif; ?>
                             <a href="<?php echo esc_url(
                                 get_edit_post_link(
                                     $record['event_id']

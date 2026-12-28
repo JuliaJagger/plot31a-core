@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Plot31a Core
  * Description: Custom allotment management functionality for Plot31a.
- * Version: 1.2.15
+ * Version: 1.4.1
  * Author: Plot31a
  * Requires at least: 6.6
  * Requires PHP: 8.1
@@ -83,6 +83,9 @@ require_once __DIR__ . '/includes/public-expenses.php';
 require_once __DIR__ . '/includes/planting-workflow.php';
 require_once __DIR__ . '/includes/transplant-workflow.php';
 require_once __DIR__ . '/includes/growing-planner.php';
+require_once __DIR__ . '/includes/growing-diary.php';
+require_once __DIR__ . '/includes/diary-notifications.php';
+require_once __DIR__ . '/includes/public-seo.php';
 
 
 /**
@@ -101,6 +104,11 @@ function plot31a_enqueue_table_styles() {
 
 add_action( 'admin_enqueue_scripts', 'plot31a_enqueue_table_styles' );
 add_action( 'wp_enqueue_scripts', 'plot31a_enqueue_table_styles' );
+function plot31a_enqueue_diary_styles() {
+    wp_enqueue_style( 'plot31a-diary', plugins_url( 'assets/css/diary.css', __FILE__ ), array(), '1.3.4' );
+}
+add_action( 'admin_enqueue_scripts', 'plot31a_enqueue_diary_styles' );
+add_action( 'wp_enqueue_scripts', 'plot31a_enqueue_diary_styles' );
 
 add_action( 'admin_menu', 'plot31a_register_admin_menu' );
 

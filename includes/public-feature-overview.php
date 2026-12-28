@@ -137,10 +137,7 @@ if ( $map_url ) {
         $map_url
     );
 }
-    $feature_id = isset( $_GET['plot31a_feature_id'] ) &&
-        is_string( $_GET['plot31a_feature_id'] )
-        ? absint( wp_unslash( $_GET['plot31a_feature_id'] ) )
-        : 0;
+    $feature_id = plot31a_seo_request_id( 'feature' );
 
     $feature = plot31a_public_get_feature(
         $feature_id
@@ -174,10 +171,7 @@ if ( $map_url ) {
                     <li>
 
                         <a href="<?php echo esc_url(
-                            add_query_arg(
-                                'plot31a_feature_id',
-                                $item->ID
-                            )
+                            plot31a_seo_detail_url( 'feature', $item->ID, get_permalink( get_queried_object_id() ), array( 'plot31a_view' => $view ) )
                         ); ?>">
 
                             <?php echo esc_html(
@@ -236,7 +230,7 @@ if ( $map_url ) {
 <?php endif; ?>
         <p>
             <a href="<?php echo esc_url(
-                remove_query_arg( 'plot31a_feature_id' )
+                add_query_arg( 'plot31a_view', $view, get_permalink( get_queried_object_id() ) )
             ); ?>">
 
                 &larr; All plot features

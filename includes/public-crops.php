@@ -124,17 +124,7 @@ if ( ! plot31a_public_display_allowed() ) {
     $feature_page_url = plot31a_public_page_url(
         $atts['feature_page']
     );
-    $crop_id =
-        isset( $_GET['plot31a_crop_id'] ) &&
-        is_string( $_GET['plot31a_crop_id'] )
-
-            ? absint(
-                wp_unslash(
-                    $_GET['plot31a_crop_id']
-                )
-            )
-
-            : 0;
+    $crop_id = plot31a_seo_request_id( 'crop' );
 
     if ( $crop_id ) {
 
@@ -144,6 +134,14 @@ if ( ! plot31a_public_display_allowed() ) {
         );
 
         if ( $crop ) {
+
+            // Card links open the entire diary; row links open one growing batch.
+            // Legacy general-discussion email links may still contain a batch ID.
+            $general_discussion = plot31a_diary_id( 'plot31a_discussion' ) === $crop_id ||
+                plot31a_diary_id( 'plot31a_comment_status' ) === $crop_id;
+            if ( ! $general_discussion && ( 1 === plot31a_diary_id( 'plot31a_diary_all' ) || plot31a_diary_id( 'plot31a_diary_batch' ) ) ) {
+                return plot31a_render_public_crop_diary( $crop );
+            }
 
             return plot31a_render_public_crop_overview(
                 $crop,
@@ -446,19 +444,10 @@ if ( ! plot31a_public_display_allowed() ) {
 
                     ?>
 
-                    <a href="<?php echo esc_url(
-                        add_query_arg(
-                            'plot31a_crop_id',
-                            $id
-                        )
-                    ); ?>"
-
-                       style="display:block;
-                              border:1px solid #ddd;
-                              border-radius:10px;
-                              overflow:hidden;
-                              text-decoration:none;
-                              color:inherit;">
+                    <article class="plot31a-crop-card">
+                    <a class="plot31a-crop-card-main" href="<?php echo esc_url(
+                        plot31a_seo_detail_url( 'crop', $id, get_permalink( get_queried_object_id() ), plot31a_seo_crop_filters() )
+                    ); ?>">
 
                         <?php if (
                             has_post_thumbnail( $id )
@@ -574,6 +563,10 @@ if ( ! plot31a_public_display_allowed() ) {
                         </div>
 
                     </a>
+                    <?php if ( ! empty( $status['active'] ) || ! empty( $status['completed'] ) ) : ?>
+                        <a class="plot31a-crop-card-diary" aria-label="<?php echo esc_attr( 'Growing diary for ' . $crop->post_title ); ?>" href="<?php echo esc_url( plot31a_seo_detail_url( 'crop', $id, get_permalink( get_queried_object_id() ), array_merge( plot31a_seo_crop_filters(), array( 'plot31a_diary_all' => 1 ) ) ) . '#plot31a-diary' ); ?>">Growing diary</a>
+                    <?php endif; ?>
+                    </article>
 
                 <?php endforeach; ?>
 
@@ -585,6 +578,24 @@ if ( ! plot31a_public_display_allowed() ) {
 
     <?php
 
+    return ob_get_clean();
+}
+
+/** Display the selected crop's diary without repeating the general crop discussion. */
+function plot31a_render_public_crop_diary( $crop ) {
+    if ( ! plot31a_public_display_allowed() ) return '';
+    $all_crops = plot31a_seo_crop_list_url();
+    $overview = plot31a_seo_detail_url( 'crop', $crop->ID, get_permalink( get_queried_object_id() ), plot31a_seo_crop_filters() );
+    $records = plot31a_public_crop_growing_records( $crop->ID );
+    $all = 1 === plot31a_diary_id( 'plot31a_diary_all' );
+    $selected = plot31a_diary_id( 'plot31a_diary_batch' );
+    ob_start();
+    echo '<div class="plot31a-public-crop">';
+    echo '<nav class="plot31a-diary-nav" aria-label="Growing diary navigation"><a href="' . esc_url( $all_crops ) . '">← All crops</a> <a href="' . esc_url( $overview ) . '">Crop information</a>';
+    if ( ! $all && $selected ) echo ' <a href="' . esc_url( add_query_arg( 'plot31a_diary_all', 1, $overview ) . '#plot31a-diary' ) . '">View all diary entries</a>';
+    echo ' <a href="' . esc_url( $overview . '#plot31a-crop-discussion' ) . '">General crop discussion</a></nav>';
+    plot31a_render_public_diary( $records, $all, $crop->post_title );
+    echo '</div>';
     return ob_get_clean();
 }
 
@@ -616,9 +627,7 @@ function plot31a_render_public_crop_overview(
         <p>
 
             <a href="<?php echo esc_url(
-                remove_query_arg(
-                    'plot31a_crop_id'
-                )
+                plot31a_seo_crop_list_url()
             ); ?>">
 
                 &larr; All crops
@@ -758,6 +767,10 @@ function plot31a_render_public_crop_overview(
         plot31a_render_public_crop_costs(
             $crop_id
         );
+        echo '<section class="plot31a-diary" id="plot31a-crop-discussion"><h2>Discuss ' . esc_html( $crop->post_title ) . '</h2>';
+        echo '<p>Share general growing advice or ask a question about this crop.</p>';
+        plot31a_render_diary_comments( $crop_id );
+        echo '</section>';
         ?>
 
     </div>
@@ -1473,16 +1486,7 @@ function plot31a_render_public_crop_activity(
 
                                         <a href="<?php
                                             echo esc_url(
-                                                add_query_arg(
-                                                    array(
-                                                        'plot31a_feature_id' =>
-                                                            $item['feature_id'],
-
-                                                        'plot31a_view' =>
-                                                            'growing',
-                                                    ),
-                                                    $feature_page_url
-                                                )
+                                                plot31a_seo_detail_url( 'feature', $item['feature_id'], $feature_page_url, array( 'plot31a_view' => 'growing' ) )
                                             );
                                         ?>">
 
@@ -1498,6 +1502,9 @@ function plot31a_render_public_crop_activity(
                                             $item['feature_name']
                                         ); ?>
 
+                                    <?php endif; ?>
+                                    <?php if ( in_array( $status, array( 'active', 'completed' ), true ) ) : ?>
+                                        <div><a href="<?php echo esc_url( plot31a_diary_public_link( $item['batch_id'] ) ); ?>">Growing diary</a></div>
                                     <?php endif; ?>
 
                                 </td>

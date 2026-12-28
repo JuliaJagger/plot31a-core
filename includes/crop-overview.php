@@ -888,6 +888,7 @@ function plot31a_render_crop_assignment_table(
                                 <a href="<?php echo esc_url( plot31a_plan_revision_url( $item['assignment_id'] ) ); ?>">Revise plan</a>
                                 <br>
                             <?php endif; ?>
+                            <?php plot31a_diary_admin_links( $item ); ?>
                             <details>
                                 <summary>Advanced records</summary>
                                 <a href="<?php echo esc_url( get_edit_post_link( $item['batch_id'] ) ); ?>">Batch</a>
