@@ -220,7 +220,11 @@ function plot31a_render_event_meta_box( $post ) {
         'plot31a_event_nonce'
     );
 
-    $get = function ( $key, $default = '' ) use ( $post ) {
+    $quick_harvest = 'auto-draft' === $post->post_status && isset( $_GET['plot31a_quick_harvest'] ) && '1' === $_GET['plot31a_quick_harvest'];
+    $get = function ( $key, $default = '' ) use ( $post, $quick_harvest ) {
+        if ( $quick_harvest && 'type' === $key ) $default = 'harvested';
+        if ( $quick_harvest && 'state' === $key ) $default = 'actual';
+        if ( $quick_harvest && 'date' === $key ) $default = wp_date( 'Y-m-d' );
 
         $meta_key = '_plot31a_event_' . $key;
 

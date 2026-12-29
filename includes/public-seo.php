@@ -266,6 +266,55 @@ add_filter( 'wp_robots', function ( $robots ) {
     return $robots;
 } );
 
+/** Optional editorial SEO overrides for standard WordPress pages and posts. */
+function plot31a_seo_external_plugin_active() {
+    return defined( 'WPSEO_VERSION' ) || defined( 'RANK_MATH_VERSION' ) || defined( 'AIOSEO_VERSION' ) || defined( 'SEOPRESS_VERSION' );
+}
+
+function plot31a_seo_add_editor_fields( $post ) {
+    if ( plot31a_seo_external_plugin_active() || ! current_user_can( 'edit_post', $post->ID ) ) return;
+    add_meta_box( 'plot31a-page-seo', 'Plot31a SEO', 'plot31a_seo_render_editor_fields', $post->post_type, 'normal', 'high', array( '__block_editor_compatible_meta_box' => true ) );
+}
+add_action( 'add_meta_boxes_page', 'plot31a_seo_add_editor_fields' );
+add_action( 'add_meta_boxes_post', 'plot31a_seo_add_editor_fields' );
+
+function plot31a_seo_render_editor_fields( $post ) {
+    wp_nonce_field( 'plot31a_save_page_seo_' . $post->ID, 'plot31a_page_seo_nonce' );
+    ?>
+    <p>Optional search result metadata. These fields do not change the page heading, navigation label, URL or visible content. Leave either field blank for the existing automatic SEO.</p>
+    <p><label for="plot31a_seo_title"><strong>SEO page title</strong></label></p>
+    <input type="text" id="plot31a_seo_title" name="plot31a_seo_title" class="large-text" value="<?php echo esc_attr( get_post_meta( $post->ID, '_plot31a_seo_title', true ) ); ?>" aria-describedby="plot31a-seo-title-help">
+    <p class="description" id="plot31a-seo-title-help">Enter the full title, including Plot31a if desired. A custom title replaces the automatic browser title.</p>
+    <p><label for="plot31a_seo_description"><strong>Meta description</strong></label></p>
+    <textarea id="plot31a_seo_description" name="plot31a_seo_description" class="large-text" rows="3" aria-describedby="plot31a-seo-description-help"><?php echo esc_textarea( get_post_meta( $post->ID, '_plot31a_seo_description', true ) ); ?></textarea>
+    <p class="description" id="plot31a-seo-description-help">Summarise the content in a sentence or two. Search engines may choose a different snippet. Individual crop, diary and feature pages retain their own generated metadata.</p>
+    <?php
+}
+
+function plot31a_seo_save_editor_fields( $post_id, $post ) {
+    if ( plot31a_seo_external_plugin_active() || ! in_array( $post->post_type, array( 'page', 'post' ), true )
+        || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id )
+        || ! current_user_can( 'edit_post', $post_id ) ) return;
+    $nonce = $_POST['plot31a_page_seo_nonce'] ?? '';
+    if ( ! is_string( $nonce ) || ! wp_verify_nonce( wp_unslash( $nonce ), 'plot31a_save_page_seo_' . $post_id ) ) return;
+    foreach ( array( 'plot31a_seo_title', 'plot31a_seo_description' ) as $field ) {
+        if ( ! isset( $_POST[ $field ] ) || ! is_string( $_POST[ $field ] ) ) continue;
+        $value = sanitize_text_field( wp_unslash( $_POST[ $field ] ) );
+        if ( '' === $value ) delete_post_meta( $post_id, '_' . $field );
+        else update_post_meta( $post_id, '_' . $field, wp_slash( $value ) );
+    }
+}
+add_action( 'save_post_page', 'plot31a_seo_save_editor_fields', 10, 2 );
+add_action( 'save_post_post', 'plot31a_seo_save_editor_fields', 10, 2 );
+
+function plot31a_seo_editor_value( $field ) {
+    if ( plot31a_seo_external_plugin_active() || is_admin() || is_feed() || is_preview() || is_404() || is_search()
+        || ! is_singular( array( 'page', 'post' ) ) ) return '';
+    $post = get_queried_object();
+    if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || '' !== $post->post_password ) return '';
+    return (string) get_post_meta( $post->ID, '_plot31a_seo_' . $field, true );
+}
+
 function plot31a_seo_detail_title( $context ) {
     $name = $context['record']->post_title;
     if ( 'crop' === $context['kind'] ) return plot31a_seo_diary_mode( $context ) ? $name . ' Growing Diary' : 'Growing ' . $name;
@@ -273,7 +322,15 @@ function plot31a_seo_detail_title( $context ) {
 }
 add_filter( 'document_title_parts', function ( $parts ) {
     $context = plot31a_seo_context();
-    if ( $context && $context['record'] ) $parts['title'] = plot31a_seo_detail_title( $context );
+    if ( $context && $context['record'] ) {
+        $parts['title'] = plot31a_seo_detail_title( $context );
+        return $parts;
+    }
+    $custom = plot31a_seo_editor_value( 'title' );
+    if ( '' !== $custom ) {
+        // The editor supplies the full title; don't append the site name twice.
+        $parts = array( 'title' => $custom );
+    }
     return $parts;
 }, 20 );
 
@@ -293,7 +350,9 @@ function plot31a_seo_description() {
         }
         return 'Explore ' . $name . ' at Plot31a, including its development, feature details, recorded expenditure and growing activity where applicable.';
     }
-    if ( is_front_page() ) return 'Follow my UK allotment journey, from building raised beds and growing vegetables to harvests, recipes and the real costs of growing my own food.';
+    $custom = plot31a_seo_editor_value( 'description' );
+    if ( '' !== $custom ) return $custom;
+    if ( is_front_page() ) return 'Follow Julia’s allotment journey in Sittingbourne, Kent, from building raised beds and growing vegetables to harvests, recipes and the real costs of growing food.';
     if ( is_page() ) {
         $descriptions = array(
             'growing' => 'Explore the crops, varieties, planting plans, growing histories, harvests and growing diaries at Plot31a, a UK allotment.',
@@ -315,7 +374,7 @@ function plot31a_seo_description() {
 }
 add_action( 'wp_head', function () {
     // Avoid competing metadata with common dedicated SEO plugins.
-    if ( defined( 'WPSEO_VERSION' ) || defined( 'RANK_MATH_VERSION' ) || defined( 'AIOSEO_VERSION' ) || defined( 'SEOPRESS_VERSION' ) ) return;
+    if ( plot31a_seo_external_plugin_active() ) return;
     $description = plot31a_seo_description();
     if ( $description ) echo '<meta name="description" content="' . esc_attr( $description ) . '">' . "\n";
     $context = plot31a_seo_context();

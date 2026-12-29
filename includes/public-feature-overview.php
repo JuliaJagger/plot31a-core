@@ -243,6 +243,7 @@ if ( $map_url ) {
                 $feature->post_title
             ); ?>
         </h2>
+        <?php plot31a_compost_shortcut( $feature_id ); ?>
 
         <div style="display:flex;
                     flex-wrap:wrap;
@@ -448,6 +449,7 @@ if ( $map_url ) {
         <?php endif; ?>
 
         <?php
+        plot31a_render_compost_history( $feature_id );
         plot31a_render_public_feature_expenses(
             $feature_id
         );

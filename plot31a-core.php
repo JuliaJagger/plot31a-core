@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Plot31a Core
  * Description: Custom allotment management functionality for Plot31a.
- * Version: 1.4.2
+ * Version: 1.5.5
  * Author: Plot31a
  * Requires at least: 6.6
  * Requires PHP: 8.1
@@ -86,6 +86,9 @@ require_once __DIR__ . '/includes/growing-planner.php';
 require_once __DIR__ . '/includes/growing-diary.php';
 require_once __DIR__ . '/includes/diary-notifications.php';
 require_once __DIR__ . '/includes/public-seo.php';
+require_once __DIR__ . '/includes/composting.php';
+require_once __DIR__ . '/includes/quick-record.php';
+require_once __DIR__ . '/includes/record-growing.php';
 
 
 /**
@@ -105,7 +108,7 @@ function plot31a_enqueue_table_styles() {
 add_action( 'admin_enqueue_scripts', 'plot31a_enqueue_table_styles' );
 add_action( 'wp_enqueue_scripts', 'plot31a_enqueue_table_styles' );
 function plot31a_enqueue_diary_styles() {
-    wp_enqueue_style( 'plot31a-diary', plugins_url( 'assets/css/diary.css', __FILE__ ), array(), '1.3.4' );
+    wp_enqueue_style( 'plot31a-diary', plugins_url( 'assets/css/diary.css', __FILE__ ), array(), '1.5.1' );
 }
 add_action( 'admin_enqueue_scripts', 'plot31a_enqueue_diary_styles' );
 add_action( 'wp_enqueue_scripts', 'plot31a_enqueue_diary_styles' );
@@ -293,10 +296,11 @@ $links['Record planting'] =
             'icon' => 'dashicons-palmtree',
             'items' => array(
                 'Growing Planner',
+                'Quick observation',
+                'Composting',
                 'Plan planting',
-                'Record planting',
+                'Record growing activity',
                 'Plan transplanting',
-                'Record transplanting',
                 'Crop Overview',
                 'Crop Catalogue',
                 'Crop Varieties',
@@ -367,7 +371,7 @@ $links['Record planting'] =
                 and making it up as I go!
             </em>
         </p>
-<?php plot31a_render_dashboard_activities(); ?>
+<?php plot31a_render_quick_links(); plot31a_render_dashboard_activities(); ?>
         <style>
             .plot31a-dashboard-grid {
                 display: grid;
@@ -582,6 +586,9 @@ function plot31a_organise_admin_menu() {
         'Layout Editor',
 
         // Growing.
+        'Quick observation',
+        'Record growing activity',
+        'Composting',
         'Growing Planner',
         'Planting',
         'Transplanting',

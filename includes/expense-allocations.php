@@ -206,6 +206,9 @@ function plot31a_render_cost_allocations( $post ) {
                                 ); ?>
 
                             </strong>
+                            <?php if ( plot31a_expense_item_is_gift( $item ) ) : ?>
+                                <span> (Gift)</span>
+                            <?php endif; ?>
 
                         <?php plot31a_render_item_allocation_breakdown(
                             $item
@@ -381,7 +384,8 @@ function plot31a_get_expense_item(
  */
 function plot31a_render_allocation_row(
     $index,
-    $allocation = array()
+    $allocation = array(),
+    $zero_cost = false
 ) {
 
     $prefix = 'plot31a_allocations[' . $index . ']';
@@ -480,10 +484,11 @@ function plot31a_render_allocation_row(
                        $prefix . '[amount]'
                    ); ?>"
                    aria-label="Allocated amount in pounds"
+                   <?php if ( $zero_cost ) echo 'readonly'; ?>
                    placeholder="0.00"
                    value="<?php echo esc_attr(
                        plot31a_expense_pence_to_amount(
-                           $allocation['amount_pence'] ?? ''
+                           $allocation['amount_pence'] ?? ( $zero_cost ? 0 : '' )
                        )
                    ); ?>">
 
@@ -592,6 +597,7 @@ if ( ! $purchase_id && '' === $item_id ) {
     $summary = plot31a_expense_item_allocation_summary(
         $item
     );
+    $zero_cost = null !== $summary['total'] && '' !== $summary['total'] && 0 === (int) $summary['total'];
 
     ?>
 
@@ -646,7 +652,9 @@ if ( ! $purchase_id && '' === $item_id ) {
 
         </h2>
 
+        <?php if ( plot31a_expense_item_is_gift( $item ) ) : ?><p><strong>Gift — £0.00 paid</strong></p><?php endif; ?>
         <h2>Cost allocations</h2>
+        <?php if ( $zero_cost ) : ?><p>Optional: assign this free item to a destination. The allocated amount stays £0.00; no allocation is required for financial reconciliation.</p><?php endif; ?>
 
 <?php plot31a_render_allocation_notice(); ?>
 
@@ -709,7 +717,8 @@ if ( ! $purchase_id && '' === $item_id ) {
 
                         plot31a_render_allocation_row(
                             $index,
-                            $allocation
+                            $allocation,
+                            $zero_cost
                         );
                     } ?>
 
@@ -734,7 +743,7 @@ if ( ! $purchase_id && '' === $item_id ) {
         <template id="plot31a-allocation-template">
 
             <?php plot31a_render_allocation_row(
-                '__INDEX__'
+                '__INDEX__', array(), $zero_cost
             ); ?>
 
         </template>
@@ -1232,6 +1241,8 @@ function plot31a_save_allocations() {
     $allocations = array();
     $used_ids = array();
     $allocated_total = 0;
+    $item_total = $item['total_pence'] ?? null;
+    $zero_cost = null !== $item_total && '' !== $item_total && 0 === (int) $item_total;
 
     foreach ( $submitted as $row ) {
 
@@ -1272,7 +1283,7 @@ function plot31a_save_allocations() {
         if (
             '' === $values['id'] &&
             '' === $values['type'] &&
-            '' === $values['amount'] &&
+            ( '' === $values['amount'] || ( $zero_cost && 0 === plot31a_expense_amount_to_pence( $values['amount'] ) ) ) &&
             '' === $values['notes']
         ) {
             continue;
@@ -1295,7 +1306,8 @@ function plot31a_save_allocations() {
         if (
             null === $amount ||
             false === $amount ||
-            $amount <= 0
+            $amount < 0 ||
+            ( 0 === $amount && ! $zero_cost )
         ) {
             $redirect( 'invalid' );
         }

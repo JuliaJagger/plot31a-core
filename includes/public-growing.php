@@ -152,7 +152,7 @@ if ( ! $date ) {
 
     return 'completed' === $item['status']
         ? 'Not recorded'
-        : 'Open-ended';
+        : ( ! empty( $item['ongoing_perennial'] ) ? 'Ongoing perennial' : 'Open-ended' );
 }
 
     if (
@@ -243,7 +243,8 @@ if ( ! plot31a_public_display_allowed() ) {
 
         $segments = plot31a_timeline_assignment_segments(
             $item,
-            $today
+            $today,
+            $year_end
         );
 
         $visible = array();
@@ -370,6 +371,10 @@ if ( ! plot31a_public_display_allowed() ) {
                              border:1px dashed #b69555;">
                 </span>
                 Planned growing
+            </span>
+            <span>
+                <span style="display:inline-block;width:14px;height:14px;background:#e5ebdf;border:1px dashed #657e58;"></span>
+                Expected ongoing perennial occupancy
             </span>
 
             <span>
@@ -574,13 +579,14 @@ if ( ! plot31a_public_display_allowed() ) {
 
                                         $planned =
                                             'planned' === $segment['kind'];
+                                        $ongoing = 'ongoing' === $segment['kind'];
 
                                         $approximate =
                                             ! empty( $segment['approximate'] );
 
-                                        $colour = $planned
+                                        $colour = $ongoing ? '#e5ebdf' : ( $planned
                                             ? '#e5d4ae'
-                                            : '#88ad72';
+                                            : '#88ad72' );
 
                                         $border = $planned
                                             ? '#b69555'
@@ -607,7 +613,7 @@ if ( ! plot31a_public_display_allowed() ) {
                                             plot31a_event_display_date(
                                                 $segment['to']
                                             ) . ' (' .
-                                            $segment['kind'] .
+                                            plot31a_timeline_segment_kind_label( $segment['kind'] ) .
                                             ( $approximate
                                                 ? ', approximate'
                                                 : '' ) .
@@ -641,7 +647,7 @@ if ( ! plot31a_public_display_allowed() ) {
                                                 ?>;
                                                 border:1px <?php
                                                     echo esc_attr(
-                                                        $planned || $approximate
+                                                        $planned || $ongoing || $approximate
                                                             ? 'dashed'
                                                             : 'solid'
                                                     );

@@ -879,6 +879,10 @@ function plot31a_render_annual_growing_planner( $year ) {
             ">
                 Planned growing
             </span>
+            &nbsp;
+            <span style="background:#e5ebdf;padding:3px 10px;border:1px dashed #657e58;">
+                Expected ongoing perennial occupancy
+            </span>
 
             &nbsp;
 
@@ -982,7 +986,8 @@ $available = plot31a_event_location_is_available(
                             $segments =
                                 plot31a_timeline_assignment_segments(
                                     $item,
-                                    $today
+                                    $today,
+                                    $year_end
                                 );
 
                             $visible = array();
@@ -1241,6 +1246,13 @@ if (
 
     </small>
 
+<?php elseif ( ! empty( $item['ongoing_perennial'] ) ) : ?>
+
+    <br>
+    <small style="color:#646970;">
+        Ongoing perennial (no planned end)
+    </small>
+
 <?php elseif (
     '' === $item['end_date']
 ) : ?>
@@ -1286,10 +1298,11 @@ if (
                                             $planned =
                                                 'planned' ===
                                                 $segment['kind'];
+                                            $ongoing = 'ongoing' === $segment['kind'];
 
-                                            $colour = $planned
+                                            $colour = $ongoing ? '#e5ebdf' : ( $planned
                                                 ? '#e5d4ae'
-                                                : '#88ad72';
+                                                : '#88ad72' );
 
                                             $background =
                                                 $colour;
@@ -1315,7 +1328,7 @@ if (
                                                 ' to ' .
                                                 $segment['to'] .
                                                 ' (' .
-                                                $segment['kind'] .
+                                                plot31a_timeline_segment_kind_label( $segment['kind'] ) .
                                                 ')';
 
                                             ?>
@@ -1360,7 +1373,7 @@ if (
                                                        );
                                                    ?>;
                                                    border:1px <?php
-                                                       echo $planned
+                                                       echo $planned || $ongoing
                                                            ? 'dashed'
                                                            : 'solid';
                                                    ?> #75836d;
@@ -1389,8 +1402,10 @@ if (
         <p class="description">
             Blank periods indicate that no dated activity
             is displayed, not necessarily that a growing
-            location is empty. Where an ending date is
-            unknown, future occupancy cannot be determined.
+            location is empty. Open-ended perennial plantings are
+            expected to continue occupying their location, including
+            during dormancy. For other crops with no ending date,
+            future occupancy cannot be determined.
         </p>
 
     </div>

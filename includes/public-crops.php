@@ -643,6 +643,8 @@ function plot31a_render_public_crop_overview(
             ); ?>
 
         </h2>
+        <?php plot31a_quick_public_crop( $crop_id ); ?>
+
 
         <div style="display:flex;
                     flex-wrap:wrap;

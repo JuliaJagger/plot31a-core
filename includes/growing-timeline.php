@@ -129,6 +129,17 @@ if (
     }
 }
 
+// Only true perennials carry forward. An explicit ending (even when its
+// date is unknown) takes precedence, as does any valid clearance forecast.
+$crop_id = absint( get_post_meta( $details['batch_id'], '_plot31a_batch_crop_id', true ) );
+$end_state = ! empty( $details['end_event_id'] )
+    ? get_post_meta( $details['end_event_id'], '_plot31a_event_state', true )
+    : '';
+$details['ongoing_perennial'] = in_array( $details['status'], array( 'active', 'planned' ), true )
+    && ! $details['end_bounds']
+    && ! in_array( $end_state, array( 'planned', 'actual' ), true )
+    && $crop_id && 'perennial' === get_post_meta( $crop_id, '_plot31a_crop_lifecycle', true );
+
 $items[] = $details;
     }
 
@@ -321,12 +332,14 @@ function plot31a_render_growing_timeline( $feature_id ) {
  */
 function plot31a_timeline_assignment_segments(
     $item,
-    $today
+    $today,
+    $year_end
 ) {
 
     $start = $item['start_bounds'];
     $end = $item['end_bounds'];
     $status = $item['status'];
+    $ongoing = ! empty( $item['ongoing_perennial'] ) && ! $end;
 
     $segments = array();
 
@@ -443,6 +456,10 @@ $end_planned =
             }
         }
 
+        if ( $ongoing ) {
+            $add( $next_day( $today ), $year_end, 'ongoing' );
+        }
+
         return $segments;
     }
 
@@ -454,8 +471,9 @@ $end_planned =
         : 'actual';
 
     /*
-     * Without an end date, show only the recorded
-     * starting date or approximate starting range.
+     * Without an end date, show the recorded starting range.
+     * A planned perennial also shows expected occupancy after
+     * that range, never as confirmed growth.
      */
     if ( ! $end ) {
 
@@ -465,6 +483,10 @@ $end_planned =
             $kind,
             $start[0] !== $start[1]
         );
+
+        if ( 'planned' === $status && $ongoing ) {
+            $add( $next_day( $start[1] ), $year_end, 'ongoing' );
+        }
 
         return $segments;
     }
@@ -517,6 +539,11 @@ $end_planned =
     return $segments;
 }
 
+
+/** Distinguish forecast perennial occupancy from dated growing plans and actual growth. */
+function plot31a_timeline_segment_kind_label( $kind ) {
+    return 'ongoing' === $kind ? 'Expected ongoing perennial occupancy' : ucfirst( $kind );
+}
 
 /**
  * Draw the growing calendar for a selected year.
@@ -572,7 +599,8 @@ foreach ( $assignments as $item ) {
 
     $segments = plot31a_timeline_assignment_segments(
         $item,
-        $today
+        $today,
+        $year_end
     );
 
     if ( empty( $segments ) ) {
@@ -648,7 +676,7 @@ if (
 
     ?>
 
-    <div style="display:flex;gap:20px;margin:15px 0;">
+    <div style="display:flex;flex-wrap:wrap;gap:20px;margin:15px 0;">
 
         <span>
             <span style="display:inline-block;
@@ -663,6 +691,10 @@ if (
                          background:#e5d4ae;
                          border:1px dashed #b69555;"></span>
             Planned growing
+        </span>
+        <span>
+            <span style="display:inline-block;width:14px;height:14px;background:#e5ebdf;border:1px dashed #657e58;"></span>
+            Expected ongoing perennial occupancy
         </span>
         
         <span>
@@ -848,7 +880,7 @@ if (
         : (
             plot31a_event_display_date(
                 $item['end_date']
-            ) ?: 'Open-ended'
+            ) ?: ( ! empty( $item['ongoing_perennial'] ) ? 'Ongoing perennial' : 'Open-ended' )
         )
 ); ?>
         
@@ -933,20 +965,21 @@ if (
 
                                         $planned =
                                             'planned' === $segment['kind'];
-                                        
+                                        $ongoing = 'ongoing' === $segment['kind'];
+
                                         $approximate =
                                             ! empty( $segment['approximate'] );
                                         
-                                        $background = $planned
+                                        $background = $ongoing ? '#e5ebdf' : ( $planned
                                             ? '#e5d4ae'
-                                            : '#88ad72';
+                                            : '#88ad72' );
                                         
                                         $border_colour = $planned
                                             ? '#b69555'
                                             : '#657e58';
                                         
                                         $border_style =
-                                            $planned || $approximate
+                                            $planned || $ongoing || $approximate
                                                 ? 'dashed'
                                                 : 'solid';
                                         
@@ -983,7 +1016,7 @@ if (
                                                 $segment['to']
                                             ) .
                                             ' (' .
-                                            $segment['kind'] .
+                                            plot31a_timeline_segment_kind_label( $segment['kind'] ) .
                                             (
                                                 $approximate
                                                     ? ', approximate range'

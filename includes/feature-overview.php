@@ -409,6 +409,7 @@ function plot31a_render_feature_overview() {
 
                 <?php
 
+                plot31a_compost_shortcut( $feature_id );
                 plot31a_render_feature_expenses( $feature_id );
         
                 plot31a_render_feature_harvest_summary( $feature_id );

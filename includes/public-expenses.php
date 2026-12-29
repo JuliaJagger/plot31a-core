@@ -310,6 +310,8 @@ if ( ! plot31a_public_display_allowed() ) {
         </p>
 
         <?php
+        plot31a_render_public_expense_gifts( $records );
+
         plot31a_render_public_expense_categories(
             $records
         );
@@ -331,6 +333,40 @@ if ( ! plot31a_public_display_allowed() ) {
 
     return ob_get_clean();
 }
+/** List gifts for the filtered public purchase records, without private notes or giver details. */
+function plot31a_render_public_expense_gifts( $records ) {
+    $gifts = array();
+    $categories = plot31a_expense_categories();
+    foreach ( $records as $record ) {
+        $items = get_post_meta( $record['purchase_id'], '_plot31a_purchase_items', true );
+        if ( ! is_array( $items ) ) continue;
+        foreach ( $items as $item ) {
+            if ( ! plot31a_expense_item_is_gift( $item ) ) continue;
+            // Deliberately omit supplier, purchase title, reference and gift notes.
+            $gifts[] = array(
+                'date' => plot31a_event_display_date( $record['date'] ) ?: 'Not recorded',
+                'description' => $item['description'],
+                'category' => $categories[ $item['category'] ?? '' ] ?? 'Other',
+            );
+        }
+    }
+    if ( ! $gifts ) return;
+    ?>
+    <h2>Gifts received</h2>
+    <p>Items gifted to Plot31a are recorded at no cost and do not increase expenditure.</p>
+    <div style="overflow-x:auto;">
+        <table class="plot31a-table plot31a-table--data">
+            <thead><tr><th scope="col">Date</th><th scope="col">Item</th><th scope="col">Category</th><th scope="col">Cost</th></tr></thead>
+            <tbody>
+            <?php foreach ( $gifts as $gift ) : ?>
+                <tr><td><?php echo esc_html( $gift['date'] ); ?></td><td><?php echo esc_html( $gift['description'] ); ?></td><td><?php echo esc_html( $gift['category'] ); ?></td><td>£0.00</td></tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php
+}
+
 /**
  * Render public expenditure by category.
  */

@@ -34,6 +34,8 @@ function plot31a_transplant_workflow_url(
     $state = 'planned'
 ) {
 
+    if ( 'actual' === $state ) return plot31a_record_growing_url( 0, $assignment_id );
+
     return add_query_arg(
         array(
             'page' => 'plot31a-transplanting',
@@ -105,6 +107,9 @@ function plot31a_render_transplant_workflow() {
         wp_die( 'Access denied.' );
     }
 
+    if ( isset( $_GET['state'] ) && 'actual' === $_GET['state'] && ( ! isset( $_GET['new_activity'] ) || '1' !== $_GET['new_activity'] ) ) {
+        plot31a_render_record_growing(); return;
+    }
     $sources = plot31a_transplant_sources();
 
     $locations = plot31a_event_locations( 'planned' );
@@ -312,6 +317,7 @@ function plot31a_render_transplant_workflow() {
         $location->ID
     );
 ?>"
+<?php selected( plot31a_diary_id( 'location_id' ), $location->ID ); ?>
 data-planned-only="<?php echo esc_attr(
     plot31a_event_location_is_available(
         $location->ID,
@@ -548,7 +554,7 @@ data-planned-only="<?php echo esc_attr(
                     </tr>
 
                 </table>
-                <?php plot31a_diary_fields( 0, false, 'transplant[state]' ); ?>
+                <?php plot31a_render_new_activity_guard( 'transplant' ); plot31a_diary_fields( 0, false, 'transplant[state]' ); ?>
 
                 <button type="submit"
                         class="button button-primary">
@@ -751,6 +757,8 @@ function plot31a_save_transplant() {
             : sanitize_text_field( $value );
     }
 
+    plot31a_record_route_completion( $data );
+
     /*
      * Validate record selections and activity state.
      */
@@ -890,6 +898,7 @@ function plot31a_save_transplant() {
             );
         }
     }
+
 
     /*
      * Prevent simultaneous source changes.

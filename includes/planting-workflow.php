@@ -34,6 +34,8 @@ function plot31a_planting_workflow_url(
     $state = 'planned'
 ) {
 
+    if ( 'actual' === $state ) return plot31a_record_growing_url( $location_id );
+
     return add_query_arg(
         array(
             'page'        => 'plot31a-planting',
@@ -109,6 +111,9 @@ function plot31a_render_planting_workflow() {
         );
 
         return;
+    }
+    if ( isset( $_GET['state'] ) && 'actual' === $_GET['state'] && ( ! isset( $_GET['new_activity'] ) || '1' !== $_GET['new_activity'] ) ) {
+        plot31a_render_record_growing(); return;
     }
     $crops = plot31a_variety_available_crops();
 
@@ -578,7 +583,7 @@ data-planned-only="<?php echo esc_attr(
                     </tr>
 
                 </table>
-                <?php plot31a_diary_fields( 0, false, 'planting[state]' ); ?>
+                <?php plot31a_render_new_activity_guard( 'planting' ); plot31a_diary_fields( 0, false, 'planting[state]' ); ?>
 
                 <button type="submit"
                         class="button button-primary">
@@ -763,6 +768,8 @@ function plot31a_save_planting_workflow() {
             : sanitize_text_field( $value );
     }
 
+    plot31a_record_route_completion( $data );
+
     /*
      * Validate crop, variety and season.
      */
@@ -840,6 +847,7 @@ if ( ! plot31a_event_location_is_available(
     if ( ! isset( $methods[ $data['method'] ] ) ) {
         wp_die( 'Invalid planting method.' );
     }
+
 
     /*
      * Validate and normalise the date.
@@ -1448,9 +1456,10 @@ function plot31a_render_planting_completion(
 
     ?>
 
-    <div class="wrap">
+    <div class="wrap plot31a-quick">
 
-        <h1>Plot31a - Mark planting as actual</h1>
+        <h1><?php echo esc_html( array( 'sown' => 'Complete planned sowing', 'planted' => 'Complete planned planting', 'transplanted' => 'Complete planned transplanting' )[ $event['type'] ] ?? 'Complete planned activity' ); ?></h1>
+        <p><a href="<?php echo esc_url( plot31a_record_growing_url() ); ?>">Back to record growing activity</a></p>
 
         <div style="
             max-width:700px;
@@ -1569,7 +1578,7 @@ function plot31a_render_planting_completion(
                 <p>
 
                     <label for="actual_date">
-                        <strong>Actual planting date</strong>
+                        <strong>Actual activity date</strong>
                     </label>
 
                 </p>
@@ -1637,7 +1646,7 @@ function plot31a_render_planting_completion(
                     <button type="submit"
                             class="button button-primary">
 
-                        Confirm actual planting
+                        Complete planned activity
 
                     </button>
 
@@ -1703,19 +1712,19 @@ function plot31a_complete_planting() {
         }
     }
 
-    $date = plot31a_event_date_to_storage(
-        sanitize_text_field(
-            wp_unslash( $_POST['actual_date'] )
-        )
+    plot31a_complete_planting_values(
+        $assignment_id,
+        sanitize_text_field( wp_unslash( $_POST['actual_date'] ) ),
+        sanitize_text_field( wp_unslash( $_POST['actual_quantity'] ) ),
+        sanitize_text_field( wp_unslash( $_POST['actual_unit'] ) )
     );
+}
 
-    $quantity = sanitize_text_field(
-        wp_unslash( $_POST['actual_quantity'] )
-    );
+/** Shared completion path for both nonce-checked admin forms. */
+function plot31a_complete_planting_values( $assignment_id, $raw_date, $quantity, $unit, $note_override = null ) {
+    if ( ! current_user_can( 'manage_options' ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) wp_die( 'Access denied.' );
 
-    $unit = sanitize_text_field(
-        wp_unslash( $_POST['actual_unit'] )
-    );
+    $date = plot31a_event_date_to_storage( $raw_date );
 
     if (
         false === $date ||
@@ -2054,7 +2063,15 @@ if ( $transplant_source_id ) {
         );
     }
 }
-        $diary_saved = plot31a_diary_save_fields( $event_id );
+        if ( null !== $note_override ) {
+            // Keep any existing diary note, rather than replacing it with a blank
+            // entry or discarding it when completing from the recording form.
+            $existing_note = (string) get_post_meta( $event_id, '_plot31a_diary_note', true );
+            if ( '' !== $existing_note && $existing_note !== $note_override ) {
+                $note_override = '' === $note_override ? $existing_note : $existing_note . "\n\n" . $note_override;
+            }
+        }
+        $diary_saved = plot31a_diary_save_fields( $event_id, $note_override );
         if ( is_wp_error( $diary_saved ) ) {
             throw new RuntimeException( $diary_saved->get_error_message() );
         }

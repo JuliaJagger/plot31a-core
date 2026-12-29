@@ -117,7 +117,7 @@ function plot31a_diary_change_notification() {
     $comment = get_comment( $id );
     $expected = in_array( $purpose, array( 'confirm', 'stop' ), true ) ? plot31a_diary_notification_token( $id, $purpose ) : '';
     if ( ! $id || ! $comment || ! $expected || ! preg_match( '/^[a-f0-9]{64}$/D', $key ) || ! hash_equals( $expected, $key ) ||
-        ! in_array( get_post_type( $comment->comment_post_ID ), array( 'plot31a_event', 'plot31a_crop' ), true ) ) {
+        ! in_array( get_post_type( $comment->comment_post_ID ), array( 'plot31a_event', 'plot31a_crop', 'plot31a_comp_entry' ), true ) ) {
         wp_die( 'This notification link is invalid or no longer available.', '', array( 'response' => 404 ) );
     }
     $state = get_comment_meta( $id, '_plot31a_diary_reply_state', true );

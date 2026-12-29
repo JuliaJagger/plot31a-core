@@ -80,7 +80,7 @@ function plot31a_diary_remove_photo( $id ) {
     }
 }
 add_action( 'before_delete_post', function ( $id ) {
-    if ( 'plot31a_event' !== get_post_type( $id ) ) return;
+    if ( ! in_array( get_post_type( $id ), array( 'plot31a_event', 'plot31a_comp_entry' ), true ) ) return;
     foreach ( plot31a_diary_photo_ids( $id ) as $photo_id ) plot31a_diary_remove_photo( $photo_id );
 } );
 function plot31a_diary_strip_photo_metadata( $path ) {
@@ -134,7 +134,7 @@ function plot31a_diary_upload_photos( $event_id ) {
             // Only the optimised image is registered, not the original mobile upload.
             unset( $editor );
             $id = wp_insert_attachment( array(
-                'post_title' => 'Growing diary photo', 'post_status' => 'inherit',
+                'post_title' => 'plot31a_comp_entry' === get_post_type( $event_id ) ? 'Compost diary photo' : 'Growing diary photo', 'post_status' => 'inherit',
                 'post_mime_type' => $format, 'post_parent' => $event_id,
                 'meta_input' => array( '_plot31a_diary_photo_event' => $event_id ),
             ), $path, $event_id, true );
@@ -302,7 +302,16 @@ add_action( 'admin_post_plot31a_save_diary', function () {
     $batch_id = plot31a_diary_id( 'batch_id', $_POST );
     $assignment_id = plot31a_diary_id( 'assignment_id', $_POST );
     $event_id = plot31a_diary_id( 'event_id', $_POST );
-    check_admin_referer( 'plot31a_save_diary_' . $batch_id . '_' . $event_id . '_' . $assignment_id );
+    $quick = isset( $_POST['quick_observation'] ) && '1' === $_POST['quick_observation'];
+    if ( $quick ) {
+        check_admin_referer( 'plot31a_quick_observation' );
+        if ( $event_id || 'plot31a_assignment' !== get_post_type( $assignment_id ) || 'publish' !== get_post_status( $assignment_id ) ) wp_die( 'Select a currently growing crop.' );
+        $item = plot31a_assignment_get_details( $assignment_id );
+        if ( is_wp_error( $item ) || 'active' !== $item['status'] ) wp_die( 'Select a currently growing crop.' );
+        $batch_id = (int) $item['batch_id'];
+    } else {
+        check_admin_referer( 'plot31a_save_diary_' . $batch_id . '_' . $event_id . '_' . $assignment_id );
+    }
     if ( ! plot31a_diary_batch( $batch_id ) || ! isset( $_POST['diary_note'] ) || ! is_string( $_POST['diary_note'] ) ) wp_die( 'Invalid diary entry.' );
     $created = false;
     if ( $event_id ) {
@@ -348,7 +357,7 @@ add_action( 'admin_post_plot31a_save_diary', function () {
         }
     } finally { delete_option( $lock ); if ( isset( $request_key ) ) delete_option( $request_key ); }
     if ( is_wp_error( $saved ) ) wp_die( esc_html( $saved->get_error_message() ), 'Diary not saved', array( 'back_link' => true ) );
-    wp_safe_redirect( add_query_arg( 'saved', 1, plot31a_diary_url( $batch_id, $assignment_id ) ) );
+    wp_safe_redirect( add_query_arg( 'saved', 1, $quick ? plot31a_quick_url() : plot31a_diary_url( $batch_id, $assignment_id ) ) );
     exit;
 } );
 
@@ -453,23 +462,24 @@ function plot31a_render_public_diary( $items, $all = false, $crop_name = '' ) {
 function plot31a_diary_comment_target( $id ) {
     if ( ! plot31a_public_display_allowed() ) return false;
     if ( 'plot31a_crop' === get_post_type( $id ) ) return (bool) plot31a_public_growing_record( $id, 'plot31a_crop' );
+    if ( 'plot31a_comp_entry' === get_post_type( $id ) ) return plot31a_compost_public_entry( $id );
     return (bool) plot31a_diary_public_event( $id );
 }
 add_filter( 'comments_open', function ( $open, $id ) {
-    return in_array( get_post_type( $id ), array( 'plot31a_event', 'plot31a_crop' ), true ) ? false : $open;
+    return in_array( get_post_type( $id ), array( 'plot31a_event', 'plot31a_crop', 'plot31a_comp_entry' ), true ) ? false : $open;
 }, 20, 2 );
 // Do not expose comments attached to internal records in general feeds, widgets or REST queries.
 add_filter( 'comments_clauses', function ( $clauses, $query ) {
     if ( is_admin() || ! empty( $query->query_vars['plot31a_diary_comment_query'] ) ) return $clauses;
     global $wpdb;
-    $clauses['where'] .= ( empty( $clauses['where'] ) ? '' : ' AND ' ) . "{$wpdb->comments}.comment_post_ID NOT IN (SELECT ID FROM {$wpdb->posts} WHERE post_type IN ('plot31a_event','plot31a_crop'))";
+    $clauses['where'] .= ( empty( $clauses['where'] ) ? '' : ' AND ' ) . "{$wpdb->comments}.comment_post_ID NOT IN (SELECT ID FROM {$wpdb->posts} WHERE post_type IN ('plot31a_event','plot31a_crop','plot31a_comp_entry'))";
     return $clauses;
 }, 10, 2 );
 add_filter( 'rest_request_before_callbacks', function ( $response, $handler, $request ) {
     if ( current_user_can( 'manage_options' ) ) return $response;
     if ( preg_match( '~^/wp/v2/comments/(\d+)/?$~D', $request->get_route(), $match ) ) {
         $comment = get_comment( (int) $match[1] );
-        if ( $comment && in_array( get_post_type( $comment->comment_post_ID ), array( 'plot31a_event', 'plot31a_crop' ), true ) ) {
+        if ( $comment && in_array( get_post_type( $comment->comment_post_ID ), array( 'plot31a_event', 'plot31a_crop', 'plot31a_comp_entry' ), true ) ) {
             return new WP_Error( 'rest_comment_invalid_id', 'Comment not found.', array( 'status' => 404 ) );
         }
     }

@@ -26,6 +26,11 @@ function plot31a_expense_categories() {
     );
 }
 
+/** Gift markers are optional; older expense records remain ordinary purchases. */
+function plot31a_expense_item_is_gift( $item ) {
+    return ! empty( $item['gift'] );
+}
+
 /**
  * Register the Expense Items box.
  */
@@ -155,14 +160,31 @@ function plot31a_render_expense_item_row(
                        $prefix . '[total]'
                    ); ?>"
                    aria-label="Item total in pounds"
+                   class="plot31a-item-total"
+                   <?php if ( plot31a_expense_item_is_gift( $item ) ) echo 'readonly'; ?>
                    placeholder="0.00"
                    style="width:90px;"
                    value="<?php echo esc_attr(
                        plot31a_expense_pence_to_amount(
-                           $item['total_pence'] ?? ''
+                           plot31a_expense_item_is_gift( $item ) ? 0 : ( $item['total_pence'] ?? '' )
                        )
                    ); ?>">
 
+        </td>
+
+        <td>
+            <label>
+                <input type="checkbox" class="plot31a-item-gift"
+                       name="<?php echo esc_attr( $prefix . '[gift]' ); ?>"
+                       value="1" <?php checked( plot31a_expense_item_is_gift( $item ) ); ?>>
+                Gift
+            </label>
+            <input type="text" class="plot31a-gift-note"
+                   name="<?php echo esc_attr( $prefix . '[gift_note]' ); ?>"
+                   aria-label="Gift note (private)" placeholder="Who gifted it? (private)"
+                   style="width:100%;min-width:140px;"
+                   maxlength="500"
+                   value="<?php echo esc_attr( $item['gift_note'] ?? '' ); ?>">
         </td>
 
         <td>
@@ -206,13 +228,15 @@ function plot31a_render_expense_items( $post ) {
 
     <p>
         Record the individual items included in this purchase.
-        Quantity and unit are optional.
+        Quantity and unit are optional. Tick Gift for an item you received without paying.
+        Its cost becomes £0.00. Gift notes are for your records only.
+        For a gift-only purchase, enter £0.00 as the total amount paid above.
     </p>
 
     <div style="overflow-x:auto;">
 
         <table class="plot31a-table plot31a-table--data widefat striped"
-               style="min-width:750px;">
+               style="min-width:900px;">
 
             <thead>
 
@@ -222,6 +246,7 @@ function plot31a_render_expense_items( $post ) {
                     <th scope="col">Quantity</th>
                     <th scope="col">Unit</th>
                     <th scope="col">Line total (£)</th>
+                    <th scope="col">Gift</th>
                     <th scope="col">Action</th>
                 </tr>
 
@@ -292,6 +317,31 @@ function plot31a_render_expense_items( $post ) {
 
         let nextIndex = table.rows.length;
 
+        function refreshGift(row, changed) {
+            const gift = row.querySelector('.plot31a-item-gift'),
+                amount = row.querySelector('.plot31a-item-total'),
+                note = row.querySelector('.plot31a-gift-note');
+            if (!gift || !amount || !note) return;
+            if (gift.checked) {
+                if (changed) amount.dataset.previousAmount = amount.value;
+                amount.value = '0.00';
+                amount.readOnly = true;
+            } else {
+                amount.readOnly = false;
+                if (changed && 'previousAmount' in amount.dataset) {
+                    amount.value = amount.dataset.previousAmount;
+                    delete amount.dataset.previousAmount;
+                }
+            }
+            note.hidden = !gift.checked;
+        }
+        Array.from(table.rows).forEach(row => refreshGift(row, false));
+        table.addEventListener('change', function (event) {
+            if (event.target.matches('.plot31a-item-gift')) {
+                refreshGift(event.target.closest('tr'), true);
+            }
+        });
+
         addButton.addEventListener('click', function () {
 
             const row = template.content.cloneNode(true);
@@ -309,6 +359,7 @@ function plot31a_render_expense_items( $post ) {
             nextIndex++;
 
             table.appendChild(row);
+            refreshGift(table.lastElementChild, false);
         });
 
         table.addEventListener('click', function (event) {
@@ -438,6 +489,16 @@ function plot31a_save_expense_items( $post_id ) {
             );
         }
 
+        // An absent checkbox means an ordinary (non-gift) item.
+        $gift = $row['gift'] ?? '0';
+        $gift_note = $row['gift_note'] ?? '';
+        if ( ! is_string( $gift ) || ! in_array( $gift, array( '0', '1' ), true ) || ! is_string( $gift_note ) ) {
+            plot31a_expense_items_save_error();
+            return;
+        }
+        $is_gift = '1' === $gift;
+        $gift_note = $is_gift ? sanitize_text_field( $gift_note ) : '';
+
         /**
          * Ignore completely empty new rows.
          */
@@ -447,7 +508,7 @@ function plot31a_save_expense_items( $post_id ) {
             '' === $values['category'] &&
             '' === $values['quantity'] &&
             '' === $values['unit'] &&
-            '' === $values['total']
+            '' === $values['total'] && ! $is_gift
         ) {
             continue;
         }
@@ -490,7 +551,7 @@ function plot31a_save_expense_items( $post_id ) {
         /**
          * Validate the item cost.
          */
-        $total = plot31a_expense_amount_to_pence(
+        $total = $is_gift ? 0 : plot31a_expense_amount_to_pence(
             $values['total']
         );
 
@@ -531,6 +592,8 @@ function plot31a_save_expense_items( $post_id ) {
                 'quantity' => $values['quantity'],
                 'unit' => $values['unit'],
                 'total_pence' => $total,
+                'gift' => $is_gift,
+                'gift_note' => $gift_note,
             )
         );
     }
@@ -596,7 +659,7 @@ function plot31a_save_expense_items( $post_id ) {
     update_post_meta(
         $post_id,
         '_plot31a_purchase_items',
-        $items
+        wp_slash( $items )
     );
 }
 /**
